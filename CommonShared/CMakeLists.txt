@@ -37,6 +37,7 @@ target_sources(CommonShared
 		${COMMON_SHARED_SRC_DIR}/cryptography/utils/crypto_wipe.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/utils/erasable_data.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/utils/identification_tags.cpp
+		${COMMON_SHARED_SRC_DIR}/cryptography/utils/random.cpp
 		${COMMON_SHARED_SRC_DIR}/debug/assert.cpp
 		${COMMON_SHARED_SRC_DIR}/debug/debug_print_helpers.cpp
 		${COMMON_SHARED_SRC_DIR}/debug/log.cpp

@@ -22,6 +22,13 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ```
 
+Tests are built and run automatically by default. To disable them, configure with
+`-DWITH_TESTS=OFF`. To run them manually afterwards:
+
+```sh
+cd build && ctest --output-on-failure
+```
+
 ## Running
 
 Start the server (the optional port is advertised in the encrypted response):

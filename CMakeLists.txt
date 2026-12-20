@@ -10,13 +10,22 @@ set(MAIN_ROOT ${CMAKE_CURRENT_LIST_DIR})
 project(ServiceFinder C CXX)
 
 option(DEBUG_CHECKS "Enable debug checks and assertions" ON)
+option(WITH_TESTS "Build tests" ON)
 
 # definitions
 if(DEBUG_CHECKS)
 	add_definitions(-DDEBUG_CHECKS)
 endif(DEBUG_CHECKS)
 
+if(WITH_TESTS)
+	add_definitions(-DWITH_TESTS)
+endif(WITH_TESTS)
+
 include(${MAIN_ROOT}/CommonShared/CMakeLists.txt)
 include(${MAIN_ROOT}/ServerShared/CMakeLists.txt)
 include(${MAIN_ROOT}/ServerCli/CMakeLists.txt)
 include(${MAIN_ROOT}/ClientCli/CMakeLists.txt)
+
+if(WITH_TESTS)
+	include(${MAIN_ROOT}/Tests/CMakeLists.txt)
+endif(WITH_TESTS)
