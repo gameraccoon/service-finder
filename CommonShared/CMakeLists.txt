@@ -15,6 +15,13 @@ add_library(Monocypher STATIC)
 target_sources(Monocypher PRIVATE ${MONOCYPHER_ROOT}/src/monocypher.c)
 target_include_directories(Monocypher PRIVATE ${MONOCYPHER_ROOT}/src)
 
+set(LMDB_ROOT ${COMMON_SHARED_ROOT}/deps/lmdb/libraries)
+add_library(LMDB STATIC)
+target_sources(LMDB PRIVATE
+	${LMDB_ROOT}/liblmdb/mdb.c
+	${LMDB_ROOT}/liblmdb/midl.c
+)
+
 add_library(CommonShared STATIC)
 
 if(MSVC)
@@ -27,6 +34,9 @@ target_include_directories(CommonShared
 	PRIVATE
 		${COMMON_SHARED_INCLUDE_BASE_DIR}
 		${MONOCYPHER_ROOT}/src
+		${LMDB_ROOT}
+	PUBLIC
+		${COMMON_SHARED_ROOT}/deps/zstring_view/include
 )
 
 target_sources(CommonShared
@@ -51,6 +61,14 @@ target_sources(CommonShared
 		${COMMON_SHARED_SRC_DIR}/serialization/raw_data_serialization.cpp
 		${COMMON_SHARED_SRC_DIR}/serialization/serialization_helpers.cpp
 		${COMMON_SHARED_SRC_DIR}/serialization/string_serialization.cpp
+		${COMMON_SHARED_SRC_DIR}/storage/lmdb_basic_types.cpp
+		${COMMON_SHARED_SRC_DIR}/storage/lmdb_cleanup.cpp
+		${COMMON_SHARED_SRC_DIR}/storage/lmdb_cursor.cpp
+		${COMMON_SHARED_SRC_DIR}/storage/lmdb_database.cpp
+		${COMMON_SHARED_SRC_DIR}/storage/lmdb_environment.cpp
+		${COMMON_SHARED_SRC_DIR}/storage/lmdb_helpers.cpp
+		${COMMON_SHARED_SRC_DIR}/storage/lmdb_transaction.cpp
+		${COMMON_SHARED_SRC_DIR}/storage/storage_updater.cpp
 )
 
 if(MSVC)
@@ -62,5 +80,6 @@ endif()
 target_link_libraries(CommonShared
 	PRIVATE
 		Monocypher
+		LMDB
 		${PLATFORM_LIBRARIES}
 )
