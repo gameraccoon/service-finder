@@ -28,6 +28,8 @@ namespace Cryptography
 		HashResult,
 		CipherKey,
 		Nonce,
+		Argon2Salt,
+		Argon2Key,
 		TempInternalBuffer,
 	};
 

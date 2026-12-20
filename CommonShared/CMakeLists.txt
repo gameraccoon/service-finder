@@ -42,6 +42,7 @@ target_include_directories(CommonShared
 target_sources(CommonShared
 	PRIVATE
 		${COMMON_SHARED_SRC_DIR}/cryptography/noise/cipher_utils.cpp
+		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/argon2_functions.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/cipher_functions.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/hash_functions.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/utils/crypto_wipe.cpp
