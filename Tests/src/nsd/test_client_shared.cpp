@@ -12,9 +12,10 @@
 #include "tests/random_helpers.h"
 #include <gtest/gtest.h>
 
-#include "client_shared/nsd_client.h"
 #include "common_shared/nsd/hidden_nsd/hidden_nsd_server.h"
 #include "common_shared/nsd/hidden_nsd/secret_derivation.h"
+
+#include "client_shared/nsd_client.h"
 
 namespace
 {

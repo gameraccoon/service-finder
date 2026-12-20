@@ -31,38 +31,40 @@ namespace ServiceFinder::Server
 
 		const Network::AutoclosingSocket socket = Network::AutoclosingSocket(std::get<Network::RawSocket>(socketResult));
 
-		const HiddenNsdServer::InitHashesAndTagsFn initHashesAndTagsFn = [&config](
-			int32_t lastPeriodIndex,
-			HiddenNsdServer::ClientHashes& clientHashes,
-			HiddenNsdServer::ClientEncryptionKeys& encryptionKeys,
-			HiddenNsdServer::ClientHashIds& clientHashIds,
-			Cryptography::IdentificationTagMap& tagMap
-		) {
-			Secrets::NsdCredentials credentials = Secrets::deriveNsdCredentials(config.sharedSecret);
-			clientHashes.push_back(std::move(credentials.identificationHash));
-			encryptionKeys.push_back(std::move(credentials.encryptionKey));
-			clientHashIds.push_back(0);
+		const HiddenNsdServer::InitHashesAndTagsFn initHashesAndTagsFn =
+			[&config](
+				int32_t lastPeriodIndex,
+				HiddenNsdServer::ClientHashes& clientHashes,
+				HiddenNsdServer::ClientEncryptionKeys& encryptionKeys,
+				HiddenNsdServer::ClientHashIds& clientHashIds,
+				Cryptography::IdentificationTagMap& tagMap
+			) {
+				Secrets::NsdCredentials credentials = Secrets::deriveNsdCredentials(config.sharedSecret);
+				clientHashes.push_back(std::move(credentials.identificationHash));
+				encryptionKeys.push_back(std::move(credentials.encryptionKey));
+				clientHashIds.push_back(0);
 
-			// Cover the previous, current and next day so small clock differences don't break discovery.
-			std::array<uint32_t, 3> consumedTagIndexes{};
-			tagMap.appendOneClientTagsForPeriods(
-				clientHashes.front(),
-				0,
-				lastPeriodIndex - 1,
-				lastPeriodIndex + 1,
-				consumedTagIndexes
-			);
-		};
+				// Cover the previous, current and next day so small clock differences don't break discovery.
+				std::array<uint32_t, 3> consumedTagIndexes{};
+				tagMap.appendOneClientTagsForPeriods(
+					clientHashes.front(),
+					0,
+					lastPeriodIndex - 1,
+					lastPeriodIndex + 1,
+					consumedTagIndexes
+				);
+			};
 
-		const HiddenNsdServer::UpdateHashesFn updateHashesFn = [](
-			HiddenNsdServer::ClientHashes&,
-			HiddenNsdServer::ClientEncryptionKeys&,
-			HiddenNsdServer::ClientHashIds&,
-			size_t& outNumAddedClients,
-			std::vector<size_t>&
-		) {
-			outNumAddedClients = 0;
-		};
+		const HiddenNsdServer::UpdateHashesFn updateHashesFn =
+			[](
+				HiddenNsdServer::ClientHashes&,
+				HiddenNsdServer::ClientEncryptionKeys&,
+				HiddenNsdServer::ClientHashIds&,
+				size_t& outNumAddedClients,
+				std::vector<size_t>&
+			) {
+				outNumAddedClients = 0;
+			};
 
 		const HiddenNsdServer::OnTagConsumedFn onTagConsumedFn = [](const Cryptography::IdentificationTagMap::TagPayload&) {
 		};

@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "common_shared/nsd/service_finder_config.h"
+
 #include "server_shared/nsd_server.h"
 
 namespace
@@ -82,7 +83,8 @@ int main(int argc, char** argv)
 	config.sharedSecret = *std::move(sharedSecret);
 
 	std::cout << std::format("Service Finder HiddenNsd server listening on UDP port {} (advertised port: {})\n", config.discoveryPort, config.advertisedPort);
-	std::cout << "Press Ctrl+C to stop\n" << std::flush;
+	std::cout << "Press Ctrl+C to stop\n"
+			  << std::flush;
 
 	const std::optional<std::string> error = ServiceFinder::Server::runNsdServer(config);
 	if (error.has_value())

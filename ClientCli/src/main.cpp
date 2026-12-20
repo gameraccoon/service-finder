@@ -8,8 +8,9 @@
 #include <string_view>
 #include <utility>
 
-#include "client_shared/nsd_client.h"
 #include "common_shared/network/utils.h"
+
+#include "client_shared/nsd_client.h"
 
 namespace
 {
@@ -44,7 +45,8 @@ int main(int argc, char** argv)
 	ServiceFinder::Client::NsdClientConfig config;
 	config.sharedSecret = *std::move(sharedSecret);
 
-	std::cout << "Looking for Service Finder servers in the local network\n" << std::flush;
+	std::cout << "Looking for Service Finder servers in the local network\n"
+			  << std::flush;
 
 	const std::optional<std::string> error = ServiceFinder::Client::runNsdClient(
 		config,
@@ -65,7 +67,8 @@ int main(int argc, char** argv)
 		std::cerr << std::format("Discovery error: {}\n", *error) << std::flush;
 	}
 
-	std::cout << "Discovery finished\n" << std::flush;
+	std::cout << "Discovery finished\n"
+			  << std::flush;
 
 	Network::shutdownSocketLib();
 	return error.has_value() ? 1 : 0;
