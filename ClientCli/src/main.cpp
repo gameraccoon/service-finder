@@ -7,12 +7,9 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
-#include "common_shared/nsd/hidden_nsd/hidden_nsd_client.h"
-#include "common_shared/nsd/hidden_nsd/secret_derivation.h"
-#include "common_shared/nsd/nsd_utils.h"
-#include "common_shared/nsd/service_finder_config.h"
+#include "client_shared/nsd_client.h"
+#include "common_shared/network/utils.h"
 
 namespace
 {
@@ -44,28 +41,13 @@ int main(int argc, char** argv)
 
 	Network::initSocketLib();
 
-	// Every entry sends a different identification tag, derived from the same shared secret.
-	std::vector<HiddenNsdClient::NsdServerData> serverData;
-	serverData.reserve(ServiceFinder::kClientTagCount);
-	for (size_t i = 0; i < ServiceFinder::kClientTagCount; ++i)
-	{
-		ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(*sharedSecret);
-		HiddenNsdClient::NsdServerData data;
-		data.hash = std::move(credentials.identificationHash);
-		data.encryptionKey = std::move(credentials.encryptionKey);
-		data.keyIndexInPeriod = static_cast<int>(i * ServiceFinder::kBroadcastCount);
-		serverData.push_back(std::move(data));
-	}
+	ServiceFinder::Client::NsdClientConfig config;
+	config.sharedSecret = *std::move(sharedSecret);
 
 	std::cout << "Looking for Service Finder servers in the local network\n" << std::flush;
 
-	const auto result = HiddenNsdClient::processServiceDiscoveryThread(
-		Network::AddressType::IpV4,
-		ServiceFinder::kDiscoveryPort,
-		ServiceFinder::kBroadcastIntervalSec,
-		ServiceFinder::kBroadcastCount,
-		ServiceFinder::kExtraWaitTimeAfterLastBroadcastSec,
-		serverData,
+	const std::optional<std::string> error = ServiceFinder::Client::runNsdClient(
+		config,
 		[](NsdUtils::DiscoveryResult&& discovery) {
 			if (discovery.state == NsdUtils::DiscoveryState::Added)
 			{
@@ -78,13 +60,13 @@ int main(int argc, char** argv)
 		}
 	);
 
-	if (result.has_value())
+	if (error.has_value())
 	{
-		std::cerr << std::format("Discovery error: {}\n", *result) << std::flush;
+		std::cerr << std::format("Discovery error: {}\n", *error) << std::flush;
 	}
 
 	std::cout << "Discovery finished\n" << std::flush;
 
 	Network::shutdownSocketLib();
-	return result.has_value() ? 1 : 0;
+	return error.has_value() ? 1 : 0;
 }

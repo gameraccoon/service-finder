@@ -17,7 +17,7 @@ endif()
 
 target_include_directories(ClientCli PRIVATE
 	${MAIN_ROOT}/CommonShared/include
-	${MAIN_ROOT}/ClientCli/include
+	${MAIN_ROOT}/ClientShared/include
 )
 
 target_sources(ClientCli PRIVATE
@@ -26,5 +26,5 @@ target_sources(ClientCli PRIVATE
 
 target_link_libraries(ClientCli
 	PRIVATE
-		CommonShared
+		ClientShared
 )

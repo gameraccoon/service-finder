@@ -7,9 +7,10 @@ The code is based on the NSD, network, serialization, debug and crypto helper pa
 ## Project structure
 
 - `CommonShared` - shared HiddenNsd protocol implementation, secret derivation from a user-provided string, network/serialization/debug helpers, and the vendored `monocypher` library.
+- `ClientShared` - reusable client-side HiddenNsd discovery logic: derives credentials from the secret and reports discovered servers.
 - `ServerShared` - reusable server-side HiddenNsd service logic.
 - `ServerCli` - server executable that answers hidden discovery requests.
-- `ClientCli` - client executable that looks for server announcements (no shared client library).
+- `ClientCli` - thin client executable that configures `ClientShared` and prints its results.
 
 ## Shared secret
 

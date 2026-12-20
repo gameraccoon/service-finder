@@ -22,6 +22,7 @@ if(WITH_TESTS)
 endif(WITH_TESTS)
 
 include(${MAIN_ROOT}/CommonShared/CMakeLists.txt)
+include(${MAIN_ROOT}/ClientShared/CMakeLists.txt)
 include(${MAIN_ROOT}/ServerShared/CMakeLists.txt)
 include(${MAIN_ROOT}/ServerCli/CMakeLists.txt)
 include(${MAIN_ROOT}/ClientCli/CMakeLists.txt)

@@ -1,0 +1,208 @@
+// Copyright (C) Pavel Grebnev 2026
+// Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
+
+#include <array>
+#include <cstddef>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "nsd/nsd_mocks.h"
+#include "tests/random_helpers.h"
+#include <gtest/gtest.h>
+
+#include "client_shared/nsd_client.h"
+#include "common_shared/nsd/hidden_nsd/hidden_nsd_server.h"
+#include "common_shared/nsd/hidden_nsd/secret_derivation.h"
+
+namespace
+{
+	ServiceFinder::Client::NsdClientConfig makeClientConfig(const std::string& secret, size_t clientTagCount = 1)
+	{
+		ServiceFinder::Client::NsdClientConfig config;
+		config.discoveryPort = 1234;
+		config.broadcastIntervalSec = 0.01f;
+		config.broadcastCount = 5;
+		config.extraWaitTimeAfterLastBroadcastSec = 0.01f;
+		config.clientTagCount = clientTagCount;
+		config.sharedSecret = secret;
+		return config;
+	}
+} // namespace
+
+class NsdClientSharedTest : public testing::Test
+{
+protected:
+	NsdTestMocks mocks;
+
+	void SetUp() override
+	{
+		mocks.setUp();
+	}
+
+	void TearDown() override
+	{
+		mocks.tearDown();
+	}
+};
+
+TEST_F(NsdClientSharedTest, EmptySecret_RunNsdClient_ReturnsErrorWithoutCallingResultFunction)
+{
+	bool resultFunctionCalled = false;
+	const auto error = ServiceFinder::Client::runNsdClient(
+		makeClientConfig(""),
+		[&resultFunctionCalled](NsdUtils::DiscoveryResult&&) {
+			resultFunctionCalled = true;
+		}
+	);
+
+	ASSERT_TRUE(error.has_value());
+	EXPECT_NE(error->find("secret"), std::string::npos);
+	EXPECT_FALSE(resultFunctionCalled);
+}
+
+TEST_F(NsdClientSharedTest, MatchingSecret_RunNsdClient_FindsServerAndForwardsExtraData)
+{
+	const Network::RawSocket serverSocket = mocks.openListenServerSocket("10.101.1.2");
+	const std::string secret = "client shared secret";
+	const ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(secret);
+	const std::array<std::byte, 4> payload = { std::byte{ 1 }, std::byte{ 2 }, std::byte{ 3 }, std::byte{ 4 } };
+
+	auto initHashesAndTagsFn = [&credentials](int32_t currentPeriod, HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientEncryptionKeys& encryptionKeys, HiddenNsdServer::ClientHashIds& clientHashIds, Cryptography::IdentificationTagMap& tagMap) {
+		clientHashes.push_back(credentials.identificationHash.clone());
+		encryptionKeys.push_back(credentials.encryptionKey.clone());
+		clientHashIds.push_back(0);
+		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
+	};
+	auto updateHashesFn = [](HiddenNsdServer::ClientHashes&, HiddenNsdServer::ClientEncryptionKeys&, HiddenNsdServer::ClientHashIds&, size_t& outNumAddedClients, std::vector<size_t>&) {
+		outNumAddedClients = 0;
+	};
+	auto onTagConsumedFn = [](const Cryptography::IdentificationTagMap::TagPayload&) {
+	};
+
+	auto serverThread = std::thread([serverSocket, &payload, &initHashesAndTagsFn, &updateHashesFn, &onTagConsumedFn] {
+		HiddenNsdServer::listen(
+			serverSocket,
+			Network::AddressType::IpV4,
+			"0.0.0.0",
+			1234,
+			3456,
+			payload,
+			initHashesAndTagsFn,
+			updateHashesFn,
+			onTagConsumedFn
+		);
+	});
+
+	std::vector<NsdUtils::DiscoveryResult> results;
+	const auto error = ServiceFinder::Client::runNsdClient(
+		makeClientConfig(secret),
+		[&results](NsdUtils::DiscoveryResult&& result) {
+			results.push_back(std::move(result));
+		}
+	);
+
+	mocks.closeServerSocket(serverSocket);
+	serverThread.join();
+
+	EXPECT_FALSE(error.has_value());
+	ASSERT_EQ(results.size(), size_t{ 1 });
+	EXPECT_EQ(results.front().state, NsdUtils::DiscoveryState::Added);
+	EXPECT_EQ(results.front().address.toString(), "10.101.1.2:3456");
+	EXPECT_EQ(results.front().extraData, std::vector<std::byte>(payload.begin(), payload.end()));
+}
+
+TEST_F(NsdClientSharedTest, MultipleClientTags_RunNsdClient_FindsServer)
+{
+	const Network::RawSocket serverSocket = mocks.openListenServerSocket("10.101.1.3");
+	const std::string secret = "secret with several tags";
+	const ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(secret);
+
+	auto initHashesAndTagsFn = [&credentials](int32_t currentPeriod, HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientEncryptionKeys& encryptionKeys, HiddenNsdServer::ClientHashIds& clientHashIds, Cryptography::IdentificationTagMap& tagMap) {
+		clientHashes.push_back(credentials.identificationHash.clone());
+		encryptionKeys.push_back(credentials.encryptionKey.clone());
+		clientHashIds.push_back(0);
+		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
+	};
+	auto updateHashesFn = [](HiddenNsdServer::ClientHashes&, HiddenNsdServer::ClientEncryptionKeys&, HiddenNsdServer::ClientHashIds&, size_t& outNumAddedClients, std::vector<size_t>&) {
+		outNumAddedClients = 0;
+	};
+	auto onTagConsumedFn = [](const Cryptography::IdentificationTagMap::TagPayload&) {
+	};
+
+	auto serverThread = std::thread([serverSocket, &initHashesAndTagsFn, &updateHashesFn, &onTagConsumedFn] {
+		HiddenNsdServer::listen(
+			serverSocket,
+			Network::AddressType::IpV4,
+			"0.0.0.0",
+			1234,
+			3456,
+			{},
+			initHashesAndTagsFn,
+			updateHashesFn,
+			onTagConsumedFn
+		);
+	});
+
+	std::vector<NsdUtils::DiscoveryResult> results;
+	const auto error = ServiceFinder::Client::runNsdClient(
+		makeClientConfig(secret, 3),
+		[&results](NsdUtils::DiscoveryResult&& result) {
+			results.push_back(std::move(result));
+		}
+	);
+
+	mocks.closeServerSocket(serverSocket);
+	serverThread.join();
+
+	EXPECT_FALSE(error.has_value());
+	ASSERT_EQ(results.size(), size_t{ 1 });
+	EXPECT_EQ(results.front().address.toString(), "10.101.1.3:3456");
+}
+
+TEST_F(NsdClientSharedTest, WrongSecret_RunNsdClient_FindsNothing)
+{
+	const Network::RawSocket serverSocket = mocks.openListenServerSocket("10.101.1.4");
+	const ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials("the right secret");
+
+	auto initHashesAndTagsFn = [&credentials](int32_t currentPeriod, HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientEncryptionKeys& encryptionKeys, HiddenNsdServer::ClientHashIds& clientHashIds, Cryptography::IdentificationTagMap& tagMap) {
+		clientHashes.push_back(credentials.identificationHash.clone());
+		encryptionKeys.push_back(credentials.encryptionKey.clone());
+		clientHashIds.push_back(0);
+		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
+	};
+	auto updateHashesFn = [](HiddenNsdServer::ClientHashes&, HiddenNsdServer::ClientEncryptionKeys&, HiddenNsdServer::ClientHashIds&, size_t& outNumAddedClients, std::vector<size_t>&) {
+		outNumAddedClients = 0;
+	};
+	auto onTagConsumedFn = [](const Cryptography::IdentificationTagMap::TagPayload&) {
+	};
+
+	auto serverThread = std::thread([serverSocket, &initHashesAndTagsFn, &updateHashesFn, &onTagConsumedFn] {
+		HiddenNsdServer::listen(
+			serverSocket,
+			Network::AddressType::IpV4,
+			"0.0.0.0",
+			1234,
+			3456,
+			{},
+			initHashesAndTagsFn,
+			updateHashesFn,
+			onTagConsumedFn
+		);
+	});
+
+	size_t resultCount = 0;
+	const auto error = ServiceFinder::Client::runNsdClient(
+		makeClientConfig("the wrong secret"),
+		[&resultCount](NsdUtils::DiscoveryResult&&) {
+			++resultCount;
+		}
+	);
+
+	mocks.closeServerSocket(serverSocket);
+	serverThread.join();
+
+	EXPECT_FALSE(error.has_value());
+	EXPECT_EQ(resultCount, size_t{ 0 });
+}
