@@ -1,0 +1,29 @@
+name: Ubuntu - run cppcheck
+permissions:
+  contents: read
+
+on:
+  push:
+    paths:
+      - .github/workflows/run-cppcheck.yml
+      - ClientCli/src/**
+      - ClientShared/include/**
+      - ClientShared/src/**
+      - CommonShared/include/**
+      - CommonShared/src/**
+      - ServerCli/src/**
+      - ServerShared/include/**
+      - ServerShared/src/**
+      - Tests/src/**
+      - .clang-format
+      - tools/validate/**
+  workflow_dispatch:
+jobs:
+  cppcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install cppcheck
+        run: sudo apt install cppcheck
+      - name: Run cppcheck (fail if return code is not zero)
+        run: tools/validate/cppcheck.sh
