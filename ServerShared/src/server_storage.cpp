@@ -119,8 +119,10 @@ std::optional<ServerConfigStorage::ConnectionIdx> ServerConfigStorage::addConfir
 						hadConflict = true;
 					}
 					else if (tempProcessedClientName.size() > resolvedClientName.size() + 1
-						&& tempProcessedClientName[resolvedClientName.size()] == '_'
-						&& std::all_of(tempProcessedClientName.begin() + resolvedClientName.size() + 1, tempProcessedClientName.end(), [](char c) { return c >= '0' && c <= '9'; }))
+							 && tempProcessedClientName[resolvedClientName.size()] == '_'
+							 && std::all_of(tempProcessedClientName.begin() + resolvedClientName.size() + 1, tempProcessedClientName.end(), [](char c) {
+									return c >= '0' && c <= '9';
+								}))
 					{
 						hadConflict = true;
 						sortedConflictingNumbers.push_back(std::atoi(tempProcessedClientName.c_str() + resolvedClientName.size() + 1));

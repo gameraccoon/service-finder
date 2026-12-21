@@ -108,7 +108,9 @@ TEST_F(ClientConfigStorageTest, Storage_AddTwoServers_GetAllReturnsBothWithDiffe
 	ASSERT_EQ(servers.size(), size_t{ 2 });
 
 	const auto findById = [&servers](const ClientConfigStorage::ServerId& id) {
-		return std::find_if(servers.begin(), servers.end(), [&id](const auto& item) { return item.serverId == id; });
+		return std::find_if(servers.begin(), servers.end(), [&id](const auto& item) {
+			return item.serverId == id;
+		});
 	};
 	const auto server1 = findById(id1);
 	const auto server2 = findById(id2);

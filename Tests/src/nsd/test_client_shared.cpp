@@ -2,7 +2,9 @@
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #include <array>
+#include <chrono>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -12,10 +14,12 @@
 #include "tests/random_helpers.h"
 #include <gtest/gtest.h>
 
+#include "common_shared/cryptography/utils/secret_derivation.h"
 #include "common_shared/nsd/hidden_nsd/hidden_nsd_server.h"
-#include "common_shared/nsd/hidden_nsd/secret_derivation.h"
 
 #include "client_shared/nsd_client.h"
+
+#include "server_shared/nsd_server.h"
 
 namespace
 {
@@ -206,4 +210,49 @@ TEST_F(NsdClientSharedTest, WrongSecret_RunNsdClient_FindsNothing)
 
 	EXPECT_FALSE(error.has_value());
 	EXPECT_EQ(resultCount, size_t{ 0 });
+}
+
+TEST_F(NsdClientSharedTest, SameSecret_ActualServerAndClient_DiscoversServer)
+{
+	std::atomic_bool serverBound{ false };
+	const auto originalBindMock = NsdInternalUtils::gBindServerSocketMock;
+	NsdInternalUtils::gBindServerSocketMock = [&originalBindMock, &serverBound](const Network::RawSocket socket, const uint16_t port) {
+		originalBindMock(socket, port);
+		serverBound = true;
+	};
+
+	ServiceFinder::Server::NsdServerConfig serverConfig;
+	serverConfig.discoveryPort = 1234;
+	serverConfig.advertisedPort = 3456;
+	serverConfig.sharedSecret = "end to end shared secret";
+
+	std::optional<std::string> serverError;
+	std::thread serverThread([&serverConfig, &serverError] {
+		serverError = ServiceFinder::Server::runNsdServer(serverConfig);
+	});
+
+	for (int i = 0; i < 5000 && !serverBound.load(); ++i)
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	ASSERT_TRUE(serverBound.load()) << "The server did not bind its socket in time";
+
+	std::vector<NsdUtils::DiscoveryResult> results;
+	ServiceFinder::Client::NsdClientConfig clientConfig = makeClientConfig(serverConfig.sharedSecret);
+	const auto clientError = ServiceFinder::Client::runNsdClient(
+		clientConfig,
+		[&results](NsdUtils::DiscoveryResult&& result) {
+			results.push_back(std::move(result));
+		}
+	);
+
+	mocks.closeHookedServerSocket();
+	serverThread.join();
+	NsdInternalUtils::gBindServerSocketMock = originalBindMock;
+
+	EXPECT_FALSE(clientError.has_value());
+	ASSERT_EQ(results.size(), size_t{ 1 });
+	EXPECT_EQ(results.front().state, NsdUtils::DiscoveryState::Added);
+	EXPECT_EQ(results.front().address.toString(), "10.101.2.1:3456");
+	EXPECT_FALSE(serverError.has_value());
 }

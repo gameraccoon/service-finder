@@ -19,14 +19,14 @@ namespace ServiceFinder::Client
 		}
 
 		// Every entry sends a different identification tag derived from the same secret.
+		const Secrets::NsdCredentials credentials = Secrets::deriveNsdCredentials(config.sharedSecret);
 		std::vector<HiddenNsdClient::NsdServerData> serverData;
 		serverData.reserve(config.clientTagCount);
 		for (size_t i = 0; i < config.clientTagCount; ++i)
 		{
-			Secrets::NsdCredentials credentials = Secrets::deriveNsdCredentials(config.sharedSecret);
 			HiddenNsdClient::NsdServerData data;
-			data.hash = std::move(credentials.identificationHash);
-			data.encryptionKey = std::move(credentials.encryptionKey);
+			data.hash = credentials.identificationHash.clone();
+			data.encryptionKey = credentials.encryptionKey.clone();
 			data.keyIndexInPeriod = static_cast<int>(i * config.broadcastCount);
 			serverData.push_back(std::move(data));
 		}

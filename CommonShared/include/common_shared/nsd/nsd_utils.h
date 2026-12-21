@@ -25,5 +25,8 @@ namespace NsdUtils
 
 	using DiscoveryResultFunction = std::function<void(NsdUtils::DiscoveryResult&&)>;
 
+#if defined(WITH_TESTS)
+	extern std::function<std::variant<Network::RawSocket, std::string>()> gOpenServerSocketMock;
+#endif
 	std::variant<Network::RawSocket, std::string> openNsdServerSocket(const Network::AddressType addressType);
 } // namespace NsdUtils

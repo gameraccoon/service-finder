@@ -4,7 +4,7 @@
 #include "common_shared/cryptography/primitives/argon2_functions.h"
 
 #include <algorithm>
-#include <array>
+#include <vector>
 
 #include <monocypher.h>
 
@@ -30,8 +30,10 @@ namespace Cryptography
 		assertFatalRelease(nbPasses >= 1, "Argon2 requires at least 1 pass");
 
 		// the work area must be nb_blocks * 1024 bytes and aligned for 64-bit
-		// integers; std::array<std::uint64_t, N> satisfies both requirements
-		std::array<std::uint64_t, Argon2NbBlocks * Argon2BlockSize / sizeof(std::uint64_t)> workArea;
+		// integers; std::vector<std::uint64_t> satisfies both requirements.
+		// It must live on the heap because 100 MB doesn't fit into a typical
+		// 8 MB thread stack.
+		std::vector<std::uint64_t> workArea(Argon2NbBlocks * Argon2BlockSize / sizeof(std::uint64_t));
 
 		crypto_argon2_config config;
 		config.algorithm = CRYPTO_ARGON2_ID;

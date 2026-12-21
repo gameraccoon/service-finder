@@ -23,6 +23,7 @@ namespace ServiceFinder::Server
 			return "shared secret can't be empty";
 		}
 
+		const Secrets::NsdCredentials credentials = Secrets::deriveNsdCredentials(config.sharedSecret);
 		const auto socketResult = NsdUtils::openNsdServerSocket(config.addressType);
 		if (const auto* error = std::get_if<std::string>(&socketResult))
 		{
@@ -32,16 +33,15 @@ namespace ServiceFinder::Server
 		const Network::AutoclosingSocket socket = Network::AutoclosingSocket(std::get<Network::RawSocket>(socketResult));
 
 		const HiddenNsdServer::InitHashesAndTagsFn initHashesAndTagsFn =
-			[&config](
+			[&config, &credentials](
 				int32_t lastPeriodIndex,
 				HiddenNsdServer::ClientHashes& clientHashes,
 				HiddenNsdServer::ClientEncryptionKeys& encryptionKeys,
 				HiddenNsdServer::ClientHashIds& clientHashIds,
 				Cryptography::IdentificationTagMap& tagMap
 			) {
-				Secrets::NsdCredentials credentials = Secrets::deriveNsdCredentials(config.sharedSecret);
-				clientHashes.push_back(std::move(credentials.identificationHash));
-				encryptionKeys.push_back(std::move(credentials.encryptionKey));
+				clientHashes.push_back(credentials.identificationHash.clone());
+				encryptionKeys.push_back(credentials.encryptionKey.clone());
 				clientHashIds.push_back(0);
 
 				// Cover the previous, current and next day so small clock differences don't break discovery.

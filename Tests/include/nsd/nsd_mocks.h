@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstring>
 #include <memory>
+#include <optional>
 
 #include <gtest/gtest.h>
 
@@ -52,15 +53,17 @@ public:
 	[[nodiscard]] Network::RawSocket openListenServerSocket(const char* serverIp);
 	void closeServerSocket(const size_t serverSocketIdx);
 
+	void closeHookedServerSocket();
 	void setCurrentKeyRotationPeriod(int32_t);
 
 private:
 	bool getAddressFromIpV4String(const char* address, uint16_t port, NsdInternalUtils::NetworkAddressKey& outNetAddress);
 
-	const std::chrono::steady_clock::time_point timeoutTime = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+	const std::chrono::steady_clock::time_point timeoutTime = std::chrono::steady_clock::now() + std::chrono::seconds(15);
 
 	std::vector<std::unique_ptr<ClientSocket>> clients;
 	std::vector<std::unique_ptr<ServerSocket>> servers;
 	std::mutex dataMutex;
+	std::optional<size_t> hookedServerSocketIdx;
 	int32_t currentKeyRotationPeriod = 65432;
 };

@@ -333,7 +333,9 @@ void ClientConfigStorage::getAllIdentificationHashes(std::vector<ServerIdentific
 			{
 				uint8_t serverIdx = static_cast<uint8_t>(view->value[0]);
 				// find the position to insert (sorted by serverIdx ascending)
-				auto insertIt = std::ranges::find_if(result, [serverIdx](const auto& it) { return it.serverIdx >= serverIdx; });
+				auto insertIt = std::ranges::find_if(result, [serverIdx](const auto& it) {
+					return it.serverIdx >= serverIdx;
+				});
 
 				ServerIdentificationHashData newItem;
 				newItem.serverIdx = serverIdx;

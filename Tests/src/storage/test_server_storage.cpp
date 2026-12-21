@@ -139,7 +139,9 @@ TEST_F(ServerStorageTest, Storage_GetAllConfirmedClients_ReturnsAll)
 	ASSERT_EQ(clients.size(), size_t{ 2 });
 
 	const auto findByIdx = [&clients](const ServerConfigStorage::ConnectionIdx idx) {
-		return std::find_if(clients.begin(), clients.end(), [idx](const auto& item) { return item.connectionIdx == idx; });
+		return std::find_if(clients.begin(), clients.end(), [idx](const auto& item) {
+			return item.connectionIdx == idx;
+		});
 	};
 
 	const auto c1 = findByIdx(*idx1);

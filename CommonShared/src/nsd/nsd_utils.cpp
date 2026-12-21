@@ -5,8 +5,19 @@
 
 namespace NsdUtils
 {
+#if defined(WITH_TESTS)
+	std::function<std::variant<Network::RawSocket, std::string>()> gOpenServerSocketMock;
+#endif
+
 	std::variant<Network::RawSocket, std::string> openNsdServerSocket(const Network::AddressType addressType)
 	{
+#if defined(WITH_TESTS)
+		if (gOpenServerSocketMock)
+		{
+			return gOpenServerSocketMock();
+		}
+#endif
+
 		std::variant<Network::RawSocket, std::string> createSocketResult = createSocket(Network::SocketType::Udp, addressType);
 		if (std::holds_alternative<std::string>(createSocketResult))
 		{

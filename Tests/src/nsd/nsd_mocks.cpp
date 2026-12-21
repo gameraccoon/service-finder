@@ -170,6 +170,13 @@ void NsdTestMocks::setUp()
 	NsdInternalUtils::gGetTagRotationPeriodMock = [this]() {
 		return currentKeyRotationPeriod;
 	};
+
+	NsdUtils::gOpenServerSocketMock = [this]() -> std::variant<Network::RawSocket, std::string> {
+		const Network::RawSocket socket = openListenServerSocket("10.101.2.1");
+		std::scoped_lock l(dataMutex);
+		hookedServerSocketIdx = static_cast<size_t>(socket);
+		return socket;
+	};
 }
 
 void NsdTestMocks::tearDown()
@@ -183,9 +190,11 @@ void NsdTestMocks::tearDown()
 	NsdInternalUtils::gSendAnswerMock = nullptr;
 	NsdInternalUtils::gRecvAnswerMock = nullptr;
 	NsdInternalUtils::gGetTagRotationPeriodMock = nullptr;
+	NsdUtils::gOpenServerSocketMock = nullptr;
 
 	clients.clear();
 	servers.clear();
+	hookedServerSocketIdx.reset();
 }
 
 Network::RawSocket NsdTestMocks::openListenServerSocket(const char* serverIp)
@@ -205,6 +214,18 @@ void NsdTestMocks::closeServerSocket(const size_t serverSocketIdx)
 		return;
 	}
 	servers[serverSocketIdx] = nullptr;
+}
+
+void NsdTestMocks::closeHookedServerSocket()
+{
+	if (!hookedServerSocketIdx.has_value())
+	{
+		ADD_FAILURE() << "No server socket was opened through NsdUtils::openNsdServerSocket";
+		return;
+	}
+
+	closeServerSocket(*hookedServerSocketIdx);
+	hookedServerSocketIdx.reset();
 }
 
 void NsdTestMocks::setCurrentKeyRotationPeriod(int32_t newPeriod)
