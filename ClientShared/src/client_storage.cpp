@@ -8,8 +8,8 @@
 #include <cstring>
 #include <string_view>
 
+#include "common_shared/cryptography/utils/secret_derivation.h"
 #include "common_shared/debug/assert.h"
-#include "common_shared/nsd/hidden_nsd/secret_derivation.h"
 #include "common_shared/serialization/number_serialization.h"
 #include "common_shared/serialization/serialization_helpers.h"
 #include "common_shared/storage/lmdb_helpers.h"

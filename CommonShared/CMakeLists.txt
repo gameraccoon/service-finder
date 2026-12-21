@@ -57,7 +57,7 @@ target_sources(CommonShared
 		${COMMON_SHARED_SRC_DIR}/nsd/nsd_utils_internal.cpp
 		${COMMON_SHARED_SRC_DIR}/nsd/hidden_nsd/hidden_nsd_client.cpp
 		${COMMON_SHARED_SRC_DIR}/nsd/hidden_nsd/hidden_nsd_server.cpp
-		${COMMON_SHARED_SRC_DIR}/nsd/hidden_nsd/secret_derivation.cpp
+		${COMMON_SHARED_SRC_DIR}/cryptography/utils/secret_derivation.cpp
 		${COMMON_SHARED_SRC_DIR}/serialization/number_serialization.cpp
 		${COMMON_SHARED_SRC_DIR}/serialization/raw_data_serialization.cpp
 		${COMMON_SHARED_SRC_DIR}/serialization/serialization_helpers.cpp

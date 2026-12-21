@@ -9,8 +9,8 @@
 #include <variant>
 #include <vector>
 
+#include "common_shared/cryptography/utils/secret_derivation.h"
 #include "common_shared/nsd/hidden_nsd/hidden_nsd_server.h"
-#include "common_shared/nsd/hidden_nsd/secret_derivation.h"
 #include "common_shared/nsd/nsd_utils.h"
 #include "common_shared/nsd/service_finder_config.h"
 

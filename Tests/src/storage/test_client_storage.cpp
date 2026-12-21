@@ -9,7 +9,7 @@
 #include <gtest/gtest.h>
 
 #include "common_shared/cryptography/utils/random.h"
-#include "common_shared/nsd/hidden_nsd/secret_derivation.h"
+#include "common_shared/cryptography/utils/secret_derivation.h"
 
 #include "client_shared/client_storage.h"
 

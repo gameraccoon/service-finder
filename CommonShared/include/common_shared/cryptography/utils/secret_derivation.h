@@ -16,8 +16,8 @@ namespace ServiceFinder::Secrets
 		Cryptography::CipherKey encryptionKey;
 	};
 
-	// Derives everything HiddenNsd needs from a user-provided shared secret.
-	// Argon2 password stretching is intentionally out of scope for now, so this
-	// uses BLAKE2b directly with domain-separation salts.
+	// Derives everything HiddenNsd needs from a user-provided shared secret:
+	// an Argon2id stretch produces a master key, which becomes the encryption
+	// key directly and is expanded into the identification hash via BLAKE2b.
 	NsdCredentials deriveNsdCredentials(std::string_view sharedSecret);
 } // namespace ServiceFinder::Secrets

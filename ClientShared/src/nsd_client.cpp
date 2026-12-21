@@ -6,8 +6,8 @@
 #include <utility>
 #include <vector>
 
+#include "common_shared/cryptography/utils/secret_derivation.h"
 #include "common_shared/nsd/hidden_nsd/hidden_nsd_client.h"
-#include "common_shared/nsd/hidden_nsd/secret_derivation.h"
 
 namespace ServiceFinder::Client
 {

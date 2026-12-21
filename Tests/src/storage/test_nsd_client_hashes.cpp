@@ -7,7 +7,7 @@
 #include <gtest/gtest.h>
 
 #include "common_shared/cryptography/utils/identification_tags.h"
-#include "common_shared/nsd/hidden_nsd/secret_derivation.h"
+#include "common_shared/cryptography/utils/secret_derivation.h"
 
 #include "server_shared/nsd_client_hashes.h"
 #include "server_shared/server_storage.h"
