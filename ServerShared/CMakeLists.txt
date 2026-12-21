@@ -28,6 +28,9 @@ target_include_directories(ServerShared
 target_sources(ServerShared
 	PRIVATE
 		${SERVER_SHARED_SRC_DIR}/nsd_server.cpp
+		${SERVER_SHARED_SRC_DIR}/nsd_client_hashes.cpp
+		${SERVER_SHARED_SRC_DIR}/server_storage.cpp
+		${SERVER_SHARED_SRC_DIR}/server_storage_versioning.cpp
 )
 
 target_link_libraries(ServerShared
