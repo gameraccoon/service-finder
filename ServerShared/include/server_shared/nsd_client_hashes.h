@@ -5,10 +5,14 @@
 
 #include "common_shared/nsd/hidden_nsd/hidden_nsd_server.h"
 
-class ServerConfigStorage;
+#include "server_shared/server_storage.h"
 
 namespace ServerShared
 {
 	[[nodiscard]] HiddenNsdServer::InitHashesAndTagsFn makeNsdClientHashesInit(ServerConfigStorage& configStorage);
 	[[nodiscard]] HiddenNsdServer::UpdateHashesFn makeNsdClientHashesUpdater(ServerConfigStorage& configStorage);
+	[[nodiscard]] HiddenNsdServer::OnTagConsumedFn makeNsdClientTagConsumedFn(
+		ServerConfigStorage& configStorage,
+		const std::vector<ServerConfigStorage::ConnectionIdx>& clientIds
+	);
 } // namespace ServerShared

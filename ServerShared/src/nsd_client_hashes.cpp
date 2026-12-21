@@ -3,7 +3,7 @@
 
 #include "server_shared/nsd_client_hashes.h"
 
-#include "server_shared/server_storage.h"
+#include "common_shared/debug/assert.h"
 
 namespace ServerShared
 {
@@ -35,6 +35,26 @@ namespace ServerShared
 	{
 		return [&configStorage](HiddenNsdServer::ClientHashes& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, HiddenNsdServer::ClientHashIds& clientIndices, size_t& outNumClientsAdded, std::vector<size_t>& clientsToRemove) {
 			configStorage.updateNsdIdentificationHashes(clientHashes, encryptionKeys, clientIndices, outNumClientsAdded, clientsToRemove);
+		};
+	}
+
+	HiddenNsdServer::OnTagConsumedFn makeNsdClientTagConsumedFn(
+		ServerConfigStorage& configStorage,
+		const std::vector<ServerConfigStorage::ConnectionIdx>& clientIds
+	)
+	{
+		return [&configStorage, &clientIds](const Cryptography::IdentificationTagMap::TagPayload& payload) {
+			if (payload.clientIndex >= clientIds.size()) [[unlikely]]
+			{
+				reportDebugError("Tag for an unknown client hash index {}", payload.clientIndex);
+				return;
+			}
+
+			configStorage.consumeIdentificationKeyIndexesInPeriod(
+				clientIds[payload.clientIndex],
+				payload.periodIndex,
+				payload.keyIndexInPeriod
+			);
 		};
 	}
 } // namespace ServerShared

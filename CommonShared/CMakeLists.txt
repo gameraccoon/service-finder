@@ -70,6 +70,7 @@ target_sources(CommonShared
 		${COMMON_SHARED_SRC_DIR}/storage/lmdb_helpers.cpp
 		${COMMON_SHARED_SRC_DIR}/storage/lmdb_transaction.cpp
 		${COMMON_SHARED_SRC_DIR}/storage/storage_updater.cpp
+		${COMMON_SHARED_SRC_DIR}/utils/console_input.cpp
 )
 
 if(MSVC)

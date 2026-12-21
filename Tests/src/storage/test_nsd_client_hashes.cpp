@@ -170,3 +170,39 @@ TEST_F(NsdClientHashesTest, Init_ClientWithConsumedTags_SkipsAlreadyConsumedTags
 		}
 	}
 }
+
+TEST_F(NsdClientHashesTest, TagConsumedFn_MarksConsumedTagForMappedClient)
+{
+	std::optional<ServerConfigStorage> storage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	constexpr uint32_t CurrentPeriod = 700;
+	const std::optional<ServerConfigStorage::ConnectionIdx> firstIdx = storage->addConfirmedClientBinding(makeBinding("c1", "s1"));
+	const std::optional<ServerConfigStorage::ConnectionIdx> secondIdx = storage->addConfirmedClientBinding(makeBinding("c2", "s2"));
+	ASSERT_TRUE(firstIdx.has_value());
+	ASSERT_TRUE(secondIdx.has_value());
+
+	HiddenNsdServer::ClientHashes clientHashes;
+	HiddenNsdServer::ClientEncryptionKeys encryptionKeys;
+	HiddenNsdServer::ClientHashIds clientIndices;
+	std::vector<size_t> clientsToRemove;
+	size_t numAddedClients = 0;
+	const HiddenNsdServer::UpdateHashesFn updater = ServerShared::makeNsdClientHashesUpdater(*storage);
+	updater(clientHashes, encryptionKeys, clientIndices, numAddedClients, clientsToRemove);
+	ASSERT_EQ(clientIndices.size(), size_t{ 2 });
+	ASSERT_EQ(clientIndices[1], *secondIdx);
+
+	// create the period records before consuming tags, like the NSD init callback does
+	ASSERT_TRUE(storage->getFirstIdentificationKeyIndexesInPeriods(*firstIdx, CurrentPeriod).has_value());
+	ASSERT_TRUE(storage->getFirstIdentificationKeyIndexesInPeriods(*secondIdx, CurrentPeriod).has_value());
+
+	const HiddenNsdServer::OnTagConsumedFn onTagConsumed = ServerShared::makeNsdClientTagConsumedFn(*storage, clientIndices);
+	onTagConsumed(Cryptography::IdentificationTagMap::TagPayload{ 1, CurrentPeriod, 7 });
+
+	const std::optional<std::array<uint32_t, 3>> secondAfter = storage->getFirstIdentificationKeyIndexesInPeriods(*secondIdx, CurrentPeriod);
+	const std::optional<std::array<uint32_t, 3>> firstAfter = storage->getFirstIdentificationKeyIndexesInPeriods(*firstIdx, CurrentPeriod);
+	ASSERT_TRUE(secondAfter.has_value());
+	ASSERT_TRUE(firstAfter.has_value());
+	EXPECT_EQ((*secondAfter)[1], uint32_t{ 8 });
+	EXPECT_EQ((*firstAfter)[1], uint32_t{ 0 });
+}

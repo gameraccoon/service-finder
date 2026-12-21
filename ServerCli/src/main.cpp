@@ -1,9 +1,8 @@
 // Copyright (C) Pavel Grebnev 2026
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
-#include <charconv>
-#include <cstdint>
-#include <cstring>
+#include <algorithm>
+#include <filesystem>
 #include <format>
 #include <iostream>
 #include <optional>
@@ -11,56 +10,143 @@
 #include <string_view>
 #include <utility>
 
-#include "common_shared/nsd/service_finder_config.h"
+#include "common_shared/utils/console_input.h"
 
-#include "server_shared/nsd_server.h"
+#include "server_shared/server_storage.h"
 
 namespace
 {
+	enum class Operation
+	{
+		None,
+		Add,
+		List,
+		Remove,
+	};
+
 	void printUsage()
 	{
-		std::cerr << "Usage: ServerCli --secret <shared-secret> [--port <advertised-port>]\n";
+		std::cerr
+			<< "Usage:\n"
+			<< "  ServerCli --add <client-name> [--workingDir <path>]\n"
+			<< "  ServerCli --list [--workingDir <path>]\n"
+			<< "  ServerCli --remove <client-name> [--workingDir <path>]\n";
 	}
 
-	bool parsePort(const char* text, uint16_t& port)
+	int addClient(ServerConfigStorage& storage, const std::string& clientName)
 	{
-		const char* end = text + std::strlen(text);
-		uint32_t parsedValue = 0;
-		const auto [parseEnd, error] = std::from_chars(text, end, parsedValue);
-		if (error != std::errc{} || parseEnd != end || parsedValue > 65535)
+		const std::optional<std::string> sharedSecret = CommonUtils::readLine(
+			std::format("Enter shared secret for client '{}': ", clientName)
+		);
+		if (!sharedSecret.has_value())
 		{
-			return false;
+			std::cerr << "Failed to read the shared secret\n";
+			return 1;
+		}
+		if (sharedSecret->empty())
+		{
+			std::cerr << "Shared secret can't be empty\n";
+			return 1;
 		}
 
-		port = static_cast<uint16_t>(parsedValue);
-		return true;
+		ServerConfigStorage::ClientBinding binding{ clientName, *sharedSecret };
+		const std::optional<ServerConfigStorage::ConnectionIdx> connectionIdx = storage.addConfirmedClientBinding(std::move(binding));
+		if (!connectionIdx.has_value())
+		{
+			std::cerr << std::format("Failed to add client '{}'\n", clientName);
+			return 1;
+		}
+
+		const std::optional<ServerConfigStorage::ClientBinding> storedBinding = storage.getConfirmedClientBinding(*connectionIdx);
+		const std::string& resolvedName = storedBinding.has_value() ? storedBinding->clientName : clientName;
+		std::cout << std::format("Added client '{}'\n", resolvedName);
+		if (resolvedName != clientName)
+		{
+			std::cout << std::format("The name was changed to avoid a conflict with an existing client\n");
+		}
+		return 0;
+	}
+
+	int listClients(ServerConfigStorage& storage)
+	{
+		const std::vector<ServerConfigStorage::ConfirmedClientListItem> clients = storage.getAllConfirmedClients();
+		if (clients.empty())
+		{
+			std::cout << "No clients configured\n";
+			return 0;
+		}
+
+		for (const ServerConfigStorage::ConfirmedClientListItem& client : clients)
+		{
+			std::cout << std::format("{}\n", client.clientName);
+		}
+		return 0;
+	}
+
+	int removeClient(ServerConfigStorage& storage, const std::string& clientName)
+	{
+		const std::vector<ServerConfigStorage::ConfirmedClientListItem> clients = storage.getAllConfirmedClients();
+		const auto it = std::find_if(
+			clients.begin(),
+			clients.end(),
+			[&clientName](const ServerConfigStorage::ConfirmedClientListItem& client) {
+				return client.clientName == clientName;
+			}
+		);
+		if (it == clients.end())
+		{
+			std::cerr << std::format("Client name '{}' is not recognised. use --list\n", clientName);
+			return 1;
+		}
+
+		if (!storage.removeConfirmedClientBinding(it->connectionIdx))
+		{
+			std::cerr << std::format("Failed to remove client '{}'\n", clientName);
+			return 1;
+		}
+
+		std::cout << std::format("Removed client '{}'\n", clientName);
+		return 0;
 	}
 } // namespace
 
 int main(int argc, char** argv)
 {
-	std::optional<std::string> sharedSecret;
-	uint16_t advertisedPort = 0;
+	Operation operation = Operation::None;
+	std::string name;
+	std::filesystem::path workingDir = ".";
 
 	for (int i = 1; i < argc; ++i)
 	{
 		const std::string_view argument = argv[i];
-		if (argument == "--secret")
+		if (argument == "--add" || argument == "--remove")
 		{
-			if (++i >= argc)
+			if (operation != Operation::None || ++i >= argc)
 			{
 				printUsage();
 				return 1;
 			}
-			sharedSecret = argv[i];
+
+			name = argv[i];
+			operation = argument == "--add" ? Operation::Add : Operation::Remove;
 		}
-		else if (argument == "--port")
+		else if (argument == "--list")
 		{
-			if (++i >= argc || !parsePort(argv[i], advertisedPort))
+			if (operation != Operation::None)
 			{
 				printUsage();
 				return 1;
 			}
+			operation = Operation::List;
+		}
+		else if (argument == "--workingDir")
+		{
+			if (++i >= argc || argv[i][0] == '\0')
+			{
+				printUsage();
+				return 1;
+			}
+			workingDir = argv[i];
 		}
 		else
 		{
@@ -69,31 +155,31 @@ int main(int argc, char** argv)
 		}
 	}
 
-	if (!sharedSecret.has_value() || sharedSecret->empty())
+	if (operation == Operation::None || ((operation == Operation::Add || operation == Operation::Remove) && name.empty()))
 	{
 		printUsage();
 		return 1;
 	}
 
-	Network::initSocketLib();
-
-	ServiceFinder::Server::NsdServerConfig config;
-	config.discoveryPort = ServiceFinder::kDiscoveryPort;
-	config.advertisedPort = advertisedPort;
-	config.sharedSecret = *std::move(sharedSecret);
-
-	std::cout << std::format("Service Finder HiddenNsd server listening on UDP port {} (advertised port: {})\n", config.discoveryPort, config.advertisedPort);
-	std::cout << "Press Ctrl+C to stop\n"
-			  << std::flush;
-
-	const std::optional<std::string> error = ServiceFinder::Server::runNsdServer(config);
-	if (error.has_value())
+	std::optional<ServerConfigStorage> storage = ServerConfigStorage::openStorage(workingDir);
+	if (!storage.has_value())
 	{
-		std::cerr << std::format("NSD server error: {}\n", *error);
-		Network::shutdownSocketLib();
+		std::cerr << std::format("Failed to open server config storage in '{}'\n", workingDir.string());
 		return 1;
 	}
 
-	Network::shutdownSocketLib();
-	return 0;
+	switch (operation)
+	{
+	case Operation::Add:
+		return addClient(*storage, name);
+	case Operation::List:
+		return listClients(*storage);
+	case Operation::Remove:
+		return removeClient(*storage, name);
+	case Operation::None:
+		break;
+	}
+
+	printUsage();
+	return 1;
 }
