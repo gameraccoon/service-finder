@@ -8,5 +8,4 @@
 namespace ClientStorageVersioning
 {
 	Lmdb::StorageUpdater createClientConfigStorageUpdater() noexcept;
-	Lmdb::StorageUpdater createClientSentFilesStorageUpdater() noexcept;
 }

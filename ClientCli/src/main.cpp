@@ -88,9 +88,8 @@ namespace
 			return 1;
 		}
 
-		const ClientConfigStorage::ServerId serverId = ClientShared::deriveServerIdFromName(serverName);
-		const ClientConfigStorage::ServerBinding binding{ serverName, *sharedSecret };
-		if (!storage.addConfirmedServerBinding(serverId, binding))
+		const ClientConfigStorage::ServerData serverData = ClientShared::deriveServerDataFromSharedSecret(*sharedSecret);
+		if (!storage.addServerBinding(serverName, serverData))
 		{
 			std::cerr << std::format("Failed to add server '{}'\n", serverName);
 			return 1;
@@ -102,24 +101,23 @@ namespace
 
 	int listServers(ClientConfigStorage& storage)
 	{
-		const std::vector<ClientConfigStorage::ConfirmedServerListItem> servers = storage.getAllConfirmedServers();
+		const std::vector<std::string> servers = storage.getAllServers();
 		if (servers.empty())
 		{
 			std::cout << "No servers configured\n";
 			return 0;
 		}
 
-		for (const ClientConfigStorage::ConfirmedServerListItem& server : servers)
+		for (const std::string& server : servers)
 		{
-			std::cout << std::format("{}\n", server.serverName);
+			std::cout << std::format("{}\n", server);
 		}
 		return 0;
 	}
 
 	int removeServer(ClientConfigStorage& storage, const std::string& serverName)
 	{
-		const ClientConfigStorage::ServerId serverId = ClientShared::deriveServerIdFromName(serverName);
-		if (!storage.removeConfirmedServerBinding(serverId).has_value())
+		if (!storage.removeServerBinding(serverName))
 		{
 			std::cerr << std::format("Server name '{}' is not recognised. use --list\n", serverName);
 			return 1;
@@ -131,22 +129,16 @@ namespace
 
 	int resolveServer(ClientConfigStorage& storage, const std::string& serverName, const uint16_t discoveryPort)
 	{
-		const ClientConfigStorage::ServerId serverId = ClientShared::deriveServerIdFromName(serverName);
-		std::optional<ClientConfigStorage::ServerBinding> binding = storage.getConfirmedServerBinding(serverId);
+		std::optional<ClientConfigStorage::ServerData> binding = storage.getServerBinding(serverName);
 		if (!binding.has_value())
 		{
 			std::cerr << std::format("Server name '{}' is not recognised. use --list\n", serverName);
 			return 1;
 		}
-		if (binding->sharedSecret.empty())
-		{
-			std::cerr << std::format("Server '{}' has an empty shared secret\n", serverName);
-			return 1;
-		}
 
 		ServiceFinder::Client::NsdClientConfig config;
 		config.discoveryPort = discoveryPort;
-		config.sharedSecret = std::move(binding->sharedSecret);
+		config.serverData = std::move(*binding);
 
 		const SocketLibGuard socketGuard;
 		std::optional<NsdUtils::DiscoveryResult> result;

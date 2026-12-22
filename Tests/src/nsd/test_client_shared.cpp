@@ -17,13 +17,14 @@
 #include "common_shared/cryptography/utils/secret_derivation.h"
 #include "common_shared/nsd/hidden_nsd/hidden_nsd_server.h"
 
+#include "client_shared/client_connection_helpers.h"
 #include "client_shared/nsd_client.h"
 
 #include "server_shared/nsd_server.h"
 
 namespace
 {
-	ServiceFinder::Client::NsdClientConfig makeClientConfig(const std::string& secret, size_t clientTagCount = 1)
+	ServiceFinder::Client::NsdClientConfig makeClientConfig(ClientConfigStorage::ServerData serverData, size_t clientTagCount = 1)
 	{
 		ServiceFinder::Client::NsdClientConfig config;
 		config.discoveryPort = 1234;
@@ -31,7 +32,7 @@ namespace
 		config.broadcastCount = 5;
 		config.extraWaitTimeAfterLastBroadcastSec = 0.01f;
 		config.clientTagCount = clientTagCount;
-		config.sharedSecret = secret;
+		config.serverData = std::move(serverData);
 		return config;
 	}
 } // namespace
@@ -52,18 +53,18 @@ protected:
 	}
 };
 
-TEST_F(NsdClientSharedTest, EmptySecret_RunNsdClient_ReturnsErrorWithoutCallingResultFunction)
+TEST_F(NsdClientSharedTest, EmptyServerData_RunNsdClient_ReturnsErrorWithoutCallingResultFunction)
 {
 	bool resultFunctionCalled = false;
 	const auto error = ServiceFinder::Client::runNsdClient(
-		makeClientConfig(""),
+		makeClientConfig(ClientConfigStorage::ServerData{}),
 		[&resultFunctionCalled](NsdUtils::DiscoveryResult&&) {
 			resultFunctionCalled = true;
 		}
 	);
 
 	ASSERT_TRUE(error.has_value());
-	EXPECT_NE(error->find("secret"), std::string::npos);
+	EXPECT_NE(error->find("credentials"), std::string::npos);
 	EXPECT_FALSE(resultFunctionCalled);
 }
 
@@ -102,7 +103,7 @@ TEST_F(NsdClientSharedTest, MatchingSecret_RunNsdClient_FindsServerAndForwardsEx
 
 	std::vector<NsdUtils::DiscoveryResult> results;
 	const auto error = ServiceFinder::Client::runNsdClient(
-		makeClientConfig(secret),
+		makeClientConfig(ClientShared::deriveServerDataFromSharedSecret(secret)),
 		[&results](NsdUtils::DiscoveryResult&& result) {
 			results.push_back(std::move(result));
 		}
@@ -152,7 +153,7 @@ TEST_F(NsdClientSharedTest, MultipleClientTags_RunNsdClient_FindsServer)
 
 	std::vector<NsdUtils::DiscoveryResult> results;
 	const auto error = ServiceFinder::Client::runNsdClient(
-		makeClientConfig(secret, 3),
+		makeClientConfig(ClientShared::deriveServerDataFromSharedSecret(secret), 3),
 		[&results](NsdUtils::DiscoveryResult&& result) {
 			results.push_back(std::move(result));
 		}
@@ -199,7 +200,7 @@ TEST_F(NsdClientSharedTest, WrongSecret_RunNsdClient_FindsNothing)
 
 	size_t resultCount = 0;
 	const auto error = ServiceFinder::Client::runNsdClient(
-		makeClientConfig("the wrong secret"),
+		makeClientConfig(ClientShared::deriveServerDataFromSharedSecret("the wrong secret")),
 		[&resultCount](NsdUtils::DiscoveryResult&&) {
 			++resultCount;
 		}
@@ -238,7 +239,7 @@ TEST_F(NsdClientSharedTest, SameSecret_ActualServerAndClient_DiscoversServer)
 	ASSERT_TRUE(serverBound.load()) << "The server did not bind its socket in time";
 
 	std::vector<NsdUtils::DiscoveryResult> results;
-	ServiceFinder::Client::NsdClientConfig clientConfig = makeClientConfig(serverConfig.sharedSecret);
+	ServiceFinder::Client::NsdClientConfig clientConfig = makeClientConfig(ClientShared::deriveServerDataFromSharedSecret(serverConfig.sharedSecret));
 	const auto clientError = ServiceFinder::Client::runNsdClient(
 		clientConfig,
 		[&results](NsdUtils::DiscoveryResult&& result) {

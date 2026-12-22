@@ -9,5 +9,5 @@
 
 namespace ClientShared
 {
-	[[nodiscard]] ClientConfigStorage::ServerId deriveServerIdFromName(std::string_view serverName) noexcept;
+	[[nodiscard]] ClientConfigStorage::ServerData deriveServerDataFromSharedSecret(std::string_view sharedSecret) noexcept;
 } // namespace ClientShared

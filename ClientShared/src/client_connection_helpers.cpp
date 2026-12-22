@@ -3,20 +3,19 @@
 
 #include "client_shared/client_connection_helpers.h"
 
-#include <algorithm>
-#include <span>
+#include <utility>
 
-#include "common_shared/cryptography/primitives/hash_functions.h"
+#include "common_shared/cryptography/utils/secret_derivation.h"
 
 namespace ClientShared
 {
-	ClientConfigStorage::ServerId deriveServerIdFromName(const std::string_view serverName) noexcept
+	ClientConfigStorage::ServerData deriveServerDataFromSharedSecret(const std::string_view sharedSecret) noexcept
 	{
-		Cryptography::HashResult hash;
-		Cryptography::hash_blake2b(std::as_bytes(std::span(serverName.data(), serverName.size())), hash);
+		ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(sharedSecret);
 
-		ClientConfigStorage::ServerId result{};
-		std::copy_n(hash.raw.begin(), result.size(), result.begin());
-		return result;
+		return ClientConfigStorage::ServerData{
+			.identificationTagHash = std::move(credentials.identificationHash),
+			.answerEncryptionKey = std::move(credentials.encryptionKey),
+		};
 	}
 } // namespace ClientShared

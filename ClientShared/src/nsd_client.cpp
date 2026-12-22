@@ -3,30 +3,31 @@
 
 #include "client_shared/nsd_client.h"
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
-#include "common_shared/cryptography/utils/secret_derivation.h"
 #include "common_shared/nsd/hidden_nsd/hidden_nsd_client.h"
 
 namespace ServiceFinder::Client
 {
 	std::optional<std::string> runNsdClient(const NsdClientConfig& config, const NsdUtils::DiscoveryResultFunction& resultFunction)
 	{
-		if (config.sharedSecret.empty())
+		const auto isAllZeroes = [](const auto& bytes) {
+			return std::ranges::all_of(bytes.raw, [](std::byte b) { return b == std::byte{ 0 }; });
+		};
+		if (isAllZeroes(config.serverData.identificationTagHash) || isAllZeroes(config.serverData.answerEncryptionKey))
 		{
-			return "shared secret can't be empty";
+			return "server credentials can't be empty";
 		}
 
-		// Every entry sends a different identification tag derived from the same secret.
-		const Secrets::NsdCredentials credentials = Secrets::deriveNsdCredentials(config.sharedSecret);
 		std::vector<HiddenNsdClient::NsdServerData> serverData;
 		serverData.reserve(config.clientTagCount);
 		for (size_t i = 0; i < config.clientTagCount; ++i)
 		{
 			HiddenNsdClient::NsdServerData data;
-			data.hash = credentials.identificationHash.clone();
-			data.encryptionKey = credentials.encryptionKey.clone();
+			data.hash = config.serverData.identificationTagHash.clone();
+			data.encryptionKey = config.serverData.answerEncryptionKey.clone();
 			data.keyIndexInPeriod = static_cast<int>(i * config.broadcastCount);
 			serverData.push_back(std::move(data));
 		}
