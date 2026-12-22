@@ -25,12 +25,6 @@ namespace ServerService
 			return std::format("Failed to open server config storage in '{}'", config.workingDir.string());
 		}
 
-		const std::optional<std::array<std::byte, 16>> serverId = storage->getOrGenerateServerId();
-		if (!serverId.has_value())
-		{
-			return "Failed to get or generate the server id";
-		}
-
 		const std::variant<Network::RawSocket, std::string> socketResult = NsdUtils::openNsdServerSocket(Network::AddressType::IpV4);
 		if (const auto* error = std::get_if<std::string>(&socketResult))
 		{
@@ -77,7 +71,7 @@ namespace ServerService
 			"0.0.0.0",
 			config.discoveryPort,
 			config.advertisedPort,
-			std::span<const std::byte>(serverId->data(), serverId->size()),
+			std::span<const std::byte>{},
 			initHashesAndTagsFn,
 			updateHashesFn,
 			onTagConsumedFn

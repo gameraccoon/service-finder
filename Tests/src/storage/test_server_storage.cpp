@@ -250,15 +250,3 @@ TEST_F(ServerStorageTest, Storage_ConsumeIdentificationKeyIndexesInPeriod_DoesNo
 	ASSERT_TRUE(indices.has_value());
 	EXPECT_EQ((*indices)[1], uint32_t{ 11 });
 }
-
-TEST_F(ServerStorageTest, Storage_GetOrGenerateServerId_IsStable)
-{
-	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
-	ASSERT_TRUE(configStorage.has_value());
-
-	const auto first = configStorage->getOrGenerateServerId();
-	const auto second = configStorage->getOrGenerateServerId();
-	ASSERT_TRUE(first.has_value());
-	ASSERT_TRUE(second.has_value());
-	EXPECT_EQ(*first, *second);
-}

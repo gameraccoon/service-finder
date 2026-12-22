@@ -22,7 +22,6 @@ namespace ServerStorageInternal
 	static constexpr std::zstring_view ConfirmedDatabaseName = "confirmed";
 	static constexpr std::zstring_view ConfigDatabaseName = "config";
 	static constexpr std::zstring_view IdentificationTagIndicesDatabaseName = "tagIndices";
-	static constexpr std::string_view ServerIdKey = "server_id";
 } // namespace ServerStorageInternal
 
 std::optional<ServerConfigStorage> ServerConfigStorage::openStorage(const std::filesystem::path& storageRootPath) noexcept
@@ -611,41 +610,6 @@ void ServerConfigStorage::consumeIdentificationKeyIndexesInPeriod(ConnectionIdx 
 	{
 		return;
 	}
-}
-
-std::optional<std::array<std::byte, 16>> ServerConfigStorage::getOrGenerateServerId() noexcept
-{
-	Lmdb::Result<Lmdb::ReadWriteSingleDbWrapper> wrapper = Lmdb::openReadWriteSingleDbTransaction(mEnvironment, ServerStorageInternal::ConfigDatabaseName);
-	if (wrapper.isError())
-	{
-		return std::nullopt;
-	}
-
-	std::array<std::byte, 16> result;
-	size_t readBytes = 0;
-	Lmdb::ReturnCode returnCode = wrapper->database.get(std::as_bytes(std::span<const char>(ServerStorageInternal::ServerIdKey)), result, readBytes);
-
-	if (returnCode == Lmdb::ReturnCode::NotFound)
-	{
-		Cryptography::fillWithRandomBytes(result);
-		returnCode = wrapper->database.put(std::as_bytes(std::span<const char>(ServerStorageInternal::ServerIdKey)), result);
-		if (returnCode != Lmdb::ReturnCode::Success)
-		{
-			return std::nullopt;
-		}
-	}
-	else if (returnCode != Lmdb::ReturnCode::Success || readBytes != result.size())
-	{
-		return std::nullopt;
-	}
-
-	returnCode = wrapper->commitTransactionNoCursors();
-	if (returnCode != Lmdb::ReturnCode::Success)
-	{
-		return std::nullopt;
-	}
-
-	return result;
 }
 
 ServerConfigStorage::ServerConfigStorage(Lmdb::ReadWriteEnvironment&& environment) noexcept
