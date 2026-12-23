@@ -28,11 +28,13 @@ protected:
 		std::filesystem::remove_all(TEST_DATA_PATH);
 	}
 
-	static ServerConfigStorage::ClientBinding makeBinding(std::string clientName, std::string secret)
+	static ServerConfigStorage::ClientBinding makeBinding(std::string clientName, const std::string& secret)
 	{
+		const ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(secret);
 		ServerConfigStorage::ClientBinding binding;
 		binding.clientName = std::move(clientName);
-		binding.sharedSecret = std::move(secret);
+		binding.identificationHash = credentials.identificationHash.clone();
+		binding.encryptionKey = credentials.encryptionKey.clone();
 		return binding;
 	}
 };

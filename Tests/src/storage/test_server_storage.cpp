@@ -33,11 +33,13 @@ protected:
 		return std::optional<std::array<uint32_t, 3>>{ { previous, current, next } };
 	}
 
-	static ServerConfigStorage::ClientBinding makeBinding(std::string clientName, std::string secret)
+	static ServerConfigStorage::ClientBinding makeBinding(std::string clientName, const std::string& secret)
 	{
+		const ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(secret);
 		ServerConfigStorage::ClientBinding binding;
 		binding.clientName = std::move(clientName);
-		binding.sharedSecret = std::move(secret);
+		binding.identificationHash = credentials.identificationHash.clone();
+		binding.encryptionKey = credentials.encryptionKey.clone();
 		return binding;
 	}
 };
@@ -70,7 +72,9 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedClientAndGetIt_ReturnsTheBinding)
 	const std::optional<ServerConfigStorage::ClientBinding> result = configStorage->getConfirmedClientBinding(*idx);
 	ASSERT_TRUE(result.has_value());
 	EXPECT_EQ(result->clientName, "asdf");
-	EXPECT_EQ(result->sharedSecret, "super-secret");
+	const ServiceFinder::Secrets::NsdCredentials expected = ServiceFinder::Secrets::deriveNsdCredentials("super-secret");
+	EXPECT_EQ(result->identificationHash, expected.identificationHash);
+	EXPECT_EQ(result->encryptionKey, expected.encryptionKey);
 }
 
 TEST_F(ServerStorageTest, Storage_AddConfirmedClientWithNameConflict_ReturnsClientWithUniqueName)
@@ -89,7 +93,9 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedClientWithNameConflict_ReturnsClie
 	const std::optional<ServerConfigStorage::ClientBinding> result = configStorage->getConfirmedClientBinding(*idx);
 	ASSERT_TRUE(result.has_value());
 	EXPECT_EQ(result->clientName, "asdf_5");
-	EXPECT_EQ(result->sharedSecret, "final");
+	const ServiceFinder::Secrets::NsdCredentials expected = ServiceFinder::Secrets::deriveNsdCredentials("final");
+	EXPECT_EQ(result->identificationHash, expected.identificationHash);
+	EXPECT_EQ(result->encryptionKey, expected.encryptionKey);
 }
 
 TEST_F(ServerStorageTest, Storage_AddConfirmedClientWithComplexNameConflict_ReturnsClientWithUniqueName)

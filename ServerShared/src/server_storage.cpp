@@ -5,10 +5,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 #include "common_shared/cryptography/utils/random.h"
-#include "common_shared/cryptography/utils/secret_derivation.h"
 #include "common_shared/debug/assert.h"
 #include "common_shared/serialization/number_serialization.h"
 #include "common_shared/serialization/serialization_helpers.h"
@@ -22,6 +22,34 @@ namespace ServerStorageInternal
 	static constexpr std::zstring_view ConfirmedDatabaseName = "confirmed";
 	static constexpr std::zstring_view ConfigDatabaseName = "config";
 	static constexpr std::zstring_view IdentificationTagIndicesDatabaseName = "tagIndices";
+
+	static bool serializeConfirmedBinding(
+		std::span<std::byte> outBuffer,
+		std::string_view clientName,
+		const Cryptography::HashResult& identificationHash,
+		const Cryptography::CipherKey& encryptionKey
+	) noexcept
+	{
+		Serialization::GenericSerializationWrapper serializer{ outBuffer };
+		if (!serializer.writeShortString(clientName, "clientName")) { return false; }
+		if (!serializer.writeFixedData(identificationHash, "identificationHash")) { return false; }
+		if (!serializer.writeFixedData(encryptionKey, "encryptionKey")) { return false; }
+		return serializer.getBytesWritten() == outBuffer.size();
+	}
+
+	static bool deserializeConfirmedBinding(
+		std::span<const std::byte> buffer,
+		std::string& outClientName,
+		Cryptography::HashResult& outIdentificationHash,
+		Cryptography::CipherKey& outEncryptionKey
+	) noexcept
+	{
+		Serialization::GenericDeserializationWrapper deserializer{ buffer };
+		if (!deserializer.readShortString(outClientName, "clientName")) { return false; }
+		if (!deserializer.readFixedData(outIdentificationHash, "identificationHash")) { return false; }
+		if (!deserializer.readFixedData(outEncryptionKey, "encryptionKey")) { return false; }
+		return deserializer.getBytesRead() == buffer.size();
+	}
 } // namespace ServerStorageInternal
 
 std::optional<ServerConfigStorage> ServerConfigStorage::openStorage(const std::filesystem::path& storageRootPath) noexcept
@@ -174,26 +202,17 @@ std::optional<ServerConfigStorage::ConnectionIdx> ServerConfigStorage::addConfir
 		}
 	}
 
-	if (binding.sharedSecret.size() > 0xFFFF) [[unlikely]]
-	{
-		reportDebugError("Shared secret is too large to store ({} bytes)", binding.sharedSecret.size());
-		return std::nullopt;
-	}
-
 	std::vector<std::byte> data;
 	data.resize(
 		1 // client name size
 		+ resolvedClientName.size()
-		+ 2 // secret size
-		+ binding.sharedSecret.size()
+		+ Cryptography::HASHLEN
+		+ Cryptography::CipherKeySize
 	);
-	Serialization::GenericSerializationWrapper serializer{ data };
-	if (!serializer.writeShortString(resolvedClientName, "clientName")) { return std::nullopt; }
-	const uint16_t secretSize = static_cast<uint16_t>(binding.sharedSecret.size());
-	if (!serializer.writeUint8(static_cast<uint8_t>((secretSize >> 8) & 0xFF), "sharedSecretSizeHi")) { return std::nullopt; }
-	if (!serializer.writeUint8(static_cast<uint8_t>(secretSize & 0xFF), "sharedSecretSizeLo")) { return std::nullopt; }
-	if (!serializer.writeFixedData(std::as_bytes(std::span<const char>(binding.sharedSecret.data(), binding.sharedSecret.size())), "sharedSecret")) { return std::nullopt; }
-	assertFatalRelease(serializer.getBytesWritten() == data.size(), "Logical error, serialization of confirmed client binding leaves not filled bytes, buffer size: {} written: {}", data.size(), serializer.getBytesWritten());
+	if (!ServerStorageInternal::serializeConfirmedBinding(data, resolvedClientName, binding.identificationHash, binding.encryptionKey))
+	{
+		return std::nullopt;
+	}
 
 	std::array<std::byte, sizeof(ConnectionIdx)> keyBuffer;
 	Serialization::writeUint32(keyBuffer, firstFreeIndex);
@@ -256,19 +275,8 @@ std::optional<ServerConfigStorage::ClientBinding> ServerConfigStorage::getConfir
 	}
 
 	ClientBinding result;
-	Serialization::GenericDeserializationWrapper deserializer{ value };
-	if (!deserializer.readShortString(result.clientName, "clientName")) { return std::nullopt; }
-	uint8_t secretSizeHi = 0;
-	uint8_t secretSizeLo = 0;
-	if (!deserializer.readUint8(secretSizeHi, "sharedSecretSizeHi")) { return std::nullopt; }
-	if (!deserializer.readUint8(secretSizeLo, "sharedSecretSizeLo")) { return std::nullopt; }
-	const uint16_t secretSize = static_cast<uint16_t>((static_cast<uint16_t>(secretSizeHi) << 8) | secretSizeLo);
-	result.sharedSecret.resize(secretSize);
-	if (!deserializer.readFixedData(std::as_writable_bytes(std::span<char>(result.sharedSecret.data(), result.sharedSecret.size())), "sharedSecret")) { return std::nullopt; }
-
-	if (deserializer.getBytesRead() != value.size()) [[unlikely]]
+	if (!ServerStorageInternal::deserializeConfirmedBinding(value, result.clientName, result.identificationHash, result.encryptionKey))
 	{
-		reportReleaseError("Deserialization of confirmed client binding read incorrect number of bytes: got {}, read {}", value.size(), deserializer.getBytesRead());
 		return std::nullopt;
 	}
 
@@ -386,30 +394,16 @@ void ServerConfigStorage::updateNsdIdentificationHashes(std::vector<Cryptography
 
 				if (std::find(inOutIds.begin(), inOutIds.end(), currentIndex) == inOutIds.end())
 				{
-					Serialization::GenericDeserializationWrapper deserializer{ view->value };
-
 					std::string clientName;
-					if (!deserializer.readShortString(clientName, "clientName"))
-					{
-						break;
-					}
-					uint8_t secretSizeHi = 0;
-					uint8_t secretSizeLo = 0;
-					if (!deserializer.readUint8(secretSizeHi, "sharedSecretSizeHi") || !deserializer.readUint8(secretSizeLo, "sharedSecretSizeLo"))
-					{
-						break;
-					}
-					const uint16_t secretSize = static_cast<uint16_t>((static_cast<uint16_t>(secretSizeHi) << 8) | secretSizeLo);
-					std::string sharedSecret;
-					sharedSecret.resize(secretSize);
-					if (!deserializer.readFixedData(std::as_writable_bytes(std::span<char>(sharedSecret.data(), sharedSecret.size())), "sharedSecret"))
+					Cryptography::HashResult identificationHash;
+					Cryptography::CipherKey encryptionKey;
+					if (!ServerStorageInternal::deserializeConfirmedBinding(view->value, clientName, identificationHash, encryptionKey))
 					{
 						break;
 					}
 
-					const ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(sharedSecret);
-					inOutHashes.push_back(credentials.identificationHash.clone());
-					inOutEncryptionKeys.push_back(credentials.encryptionKey.clone());
+					inOutHashes.push_back(std::move(identificationHash));
+					inOutEncryptionKeys.push_back(std::move(encryptionKey));
 					inOutIds.push_back(currentIndex);
 
 					++outNumAdded;

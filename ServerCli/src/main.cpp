@@ -10,6 +10,7 @@
 #include <string_view>
 #include <utility>
 
+#include "common_shared/cryptography/utils/secret_derivation.h"
 #include "common_shared/utils/console_input.h"
 
 #include "server_shared/server_storage.h"
@@ -49,7 +50,12 @@ namespace
 			return 1;
 		}
 
-		ServerConfigStorage::ClientBinding binding{ clientName, *sharedSecret };
+		ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(*sharedSecret);
+		ServerConfigStorage::ClientBinding binding{
+			clientName,
+			std::move(credentials.identificationHash),
+			std::move(credentials.encryptionKey)
+		};
 		const std::optional<ServerConfigStorage::ConnectionIdx> connectionIdx = storage.addConfirmedClientBinding(std::move(binding));
 		if (!connectionIdx.has_value())
 		{

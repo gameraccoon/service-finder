@@ -7,8 +7,6 @@ namespace ServerStorageVersioning
 {
 	Lmdb::StorageUpdater createServerConfigStorageUpdater() noexcept
 	{
-		// Initial version: confirmed clients (name + shared secret), config (server id),
-		// and consumed identification tag indices.
 		Lmdb::StorageUpdater updater(0);
 		updater.registerInitialVersion(0);
 

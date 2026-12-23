@@ -20,7 +20,8 @@ public:
 	{
 		// can be changed on insertion if conflicts with other record names
 		std::string clientName;
-		std::string sharedSecret;
+		Cryptography::HashResult identificationHash;
+		Cryptography::CipherKey encryptionKey;
 	};
 
 	using ConnectionIdx = uint32_t;
