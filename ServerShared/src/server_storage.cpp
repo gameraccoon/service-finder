@@ -30,13 +30,15 @@ namespace ServerStorageInternal
 		std::span<std::byte> outBuffer,
 		std::string_view clientName,
 		const Cryptography::HashResult& identificationHash,
-		const Cryptography::CipherKey& encryptionKey
+		const Cryptography::CipherKey& encryptionKey,
+		uint16_t advertisedPort
 	) noexcept
 	{
 		Serialization::GenericSerializationWrapper serializer{ outBuffer };
 		if (!serializer.writeShortString(clientName, "clientName")) { return false; }
 		if (!serializer.writeFixedData(identificationHash, "identificationHash")) { return false; }
 		if (!serializer.writeFixedData(encryptionKey, "encryptionKey")) { return false; }
+		if (!serializer.writeUint16(advertisedPort, "advertisedPort")) { return false; }
 		return serializer.getBytesWritten() == outBuffer.size();
 	}
 
@@ -44,13 +46,15 @@ namespace ServerStorageInternal
 		std::span<const std::byte> buffer,
 		std::string& outClientName,
 		Cryptography::HashResult& outIdentificationHash,
-		Cryptography::CipherKey& outEncryptionKey
+		Cryptography::CipherKey& outEncryptionKey,
+		uint16_t& outAdvertisedPort
 	) noexcept
 	{
 		Serialization::GenericDeserializationWrapper deserializer{ buffer };
 		if (!deserializer.readShortString(outClientName, "clientName")) { return false; }
 		if (!deserializer.readFixedData(outIdentificationHash, "identificationHash")) { return false; }
 		if (!deserializer.readFixedData(outEncryptionKey, "encryptionKey")) { return false; }
+		if (!deserializer.readUint16(outAdvertisedPort, "advertisedPort")) { return false; }
 		return deserializer.getBytesRead() == buffer.size();
 	}
 
@@ -253,8 +257,9 @@ std::optional<ServerConfigStorage::ConnectionIdx> ServerConfigStorage::addConfir
 		+ resolvedClientName.size()
 		+ Cryptography::HASHLEN
 		+ Cryptography::CipherKeySize
+		+ sizeof(uint16_t) // advertised port
 	);
-	if (!ServerStorageInternal::serializeConfirmedBinding(data, resolvedClientName, binding.identificationHash, binding.encryptionKey))
+	if (!ServerStorageInternal::serializeConfirmedBinding(data, resolvedClientName, binding.identificationHash, binding.encryptionKey, binding.advertisedPort))
 	{
 		return std::nullopt;
 	}
@@ -330,7 +335,7 @@ std::optional<ServerConfigStorage::ClientBinding> ServerConfigStorage::getConfir
 	}
 
 	ClientBinding result;
-	if (!ServerStorageInternal::deserializeConfirmedBinding(value, result.clientName, result.identificationHash, result.encryptionKey))
+	if (!ServerStorageInternal::deserializeConfirmedBinding(value, result.clientName, result.identificationHash, result.encryptionKey, result.advertisedPort))
 	{
 		return std::nullopt;
 	}
@@ -369,6 +374,15 @@ std::vector<ServerConfigStorage::ConfirmedClientListItem> ServerConfigStorage::g
 				Serialization::GenericDeserializationWrapper deserializer{ view->value };
 				if (deserializer.readShortString(newItem.clientName, "clientName")) [[likely]]
 				{
+					if (deserializer.skipBytes(Cryptography::HASHLEN) && deserializer.skipBytes(Cryptography::CipherKeySize) && deserializer.readUint16(newItem.advertisedPort, "advertisedPort")) [[likely]]
+					{
+					}
+					else [[unlikely]]
+					{
+						reportDebugError("Could not read the advertised port from the database");
+						result.pop_back();
+						break;
+					}
 				}
 				else [[unlikely]]
 				{
@@ -414,9 +428,10 @@ bool ServerConfigStorage::hasConfirmedClientBinding(const ConnectionIdx connecti
 	return isFound;
 }
 
-void ServerConfigStorage::updateNsdIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<Cryptography::CipherKey>& inOutEncryptionKeys, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove, const std::optional<uint32_t>& lastKnownVersion, std::optional<uint32_t>& outReadVersion) noexcept
+void ServerConfigStorage::updateNsdIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<Cryptography::CipherKey>& inOutEncryptionKeys, std::vector<uint16_t>& inOutPorts, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove, const std::optional<uint32_t>& lastKnownVersion, std::optional<uint32_t>& outReadVersion) noexcept
 {
 	assertFatalRelease(inOutHashes.size() == inOutEncryptionKeys.size(), "Logical error: nsd hashes size desynced with encryption keys, this should never happen");
+	assertFatalRelease(inOutPorts.size() == inOutEncryptionKeys.size(), "Logical error: nsd ports size desynced with encryption keys, this should never happen");
 
 	outNumAdded = 0;
 	outReadVersion = std::nullopt;
@@ -504,13 +519,15 @@ void ServerConfigStorage::updateNsdIdentificationHashes(std::vector<Cryptography
 					std::string clientName;
 					Cryptography::HashResult identificationHash;
 					Cryptography::CipherKey encryptionKey;
-					if (!ServerStorageInternal::deserializeConfirmedBinding(view->value, clientName, identificationHash, encryptionKey))
+					uint16_t advertisedPort;
+					if (!ServerStorageInternal::deserializeConfirmedBinding(view->value, clientName, identificationHash, encryptionKey, advertisedPort))
 					{
 						break;
 					}
 
 					inOutHashes.push_back(std::move(identificationHash));
 					inOutEncryptionKeys.push_back(std::move(encryptionKey));
+					inOutPorts.push_back(advertisedPort);
 					inOutIds.push_back(currentIndex);
 
 					++outNumAdded;

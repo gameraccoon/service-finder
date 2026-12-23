@@ -19,7 +19,7 @@ namespace
 	void printUsage()
 	{
 		std::cerr
-			<< "Usage: ServerService [--workingDir <path>] [--discoveryPort <port>] [--advertisedPort <port>]\n";
+			<< "Usage: ServerService [--workingDir <path>] [--discoveryPort <port>]\n";
 	}
 
 	bool parsePort(const char* text, uint16_t& port)
@@ -61,14 +61,6 @@ int main(int argc, char** argv)
 				return 1;
 			}
 		}
-		else if (argument == "--advertisedPort")
-		{
-			if (++i >= argc || !parsePort(argv[i], config.advertisedPort))
-			{
-				printUsage();
-				return 1;
-			}
-		}
 		else
 		{
 			printUsage();
@@ -79,10 +71,9 @@ int main(int argc, char** argv)
 	Network::initSocketLib();
 
 	std::cout << std::format(
-		"Service Finder server started (workingDir='{}', discoveryPort={}, advertisedPort={})\n",
+		"Service Finder server started (workingDir='{}', discoveryPort={})\n",
 		config.workingDir.string(),
-		config.discoveryPort,
-		config.advertisedPort
+		config.discoveryPort
 	) << std::flush;
 
 	const std::optional<std::string> error = ServerService::startService(config);

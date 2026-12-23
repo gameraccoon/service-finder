@@ -2,9 +2,12 @@
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #include <algorithm>
+#include <charconv>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,12 +32,12 @@ namespace
 	{
 		std::cerr
 			<< "Usage:\n"
-			<< "  ServerCli --add <client-name> [--workingDir <path>]\n"
+			<< "  ServerCli --add <client-name> [--port <port>] [--workingDir <path>]\n"
 			<< "  ServerCli --list [--workingDir <path>]\n"
 			<< "  ServerCli --remove <client-name> [--workingDir <path>]\n";
 	}
 
-	int addClient(ServerConfigStorage& storage, const std::string& clientName)
+	int addClient(ServerConfigStorage& storage, const std::string& clientName, std::optional<uint16_t> advertisedPort)
 	{
 		const std::optional<std::string> sharedSecret = CommonUtils::readLine(
 			std::format("Enter shared secret for client '{}': ", clientName)
@@ -54,7 +57,8 @@ namespace
 		ServerConfigStorage::ClientBinding binding{
 			clientName,
 			std::move(credentials.identificationHash),
-			std::move(credentials.encryptionKey)
+			std::move(credentials.encryptionKey),
+			advertisedPort.value_or(0)
 		};
 		const std::optional<ServerConfigStorage::ConnectionIdx> connectionIdx = storage.addConfirmedClientBinding(std::move(binding));
 		if (!connectionIdx.has_value())
@@ -84,7 +88,7 @@ namespace
 
 		for (const ServerConfigStorage::ConfirmedClientListItem& client : clients)
 		{
-			std::cout << std::format("{}\n", client.clientName);
+			std::cout << std::format("{} (port {})\n", client.clientName, client.advertisedPort);
 		}
 		return 0;
 	}
@@ -120,6 +124,7 @@ int main(int argc, char** argv)
 {
 	Operation operation = Operation::None;
 	std::string name;
+	std::optional<uint16_t> advertisedPort;
 	std::filesystem::path workingDir = ".";
 
 	for (int i = 1; i < argc; ++i)
@@ -144,6 +149,24 @@ int main(int argc, char** argv)
 				return 1;
 			}
 			operation = Operation::List;
+		}
+		else if (argument == "--port")
+		{
+			if (operation != Operation::Add || advertisedPort.has_value() || ++i >= argc)
+			{
+				printUsage();
+				return 1;
+			}
+
+			const std::string_view portArgument = argv[i];
+			unsigned long parsedPort = 0;
+			std::from_chars_result result = std::from_chars(portArgument.data(), portArgument.data() + portArgument.size(), parsedPort);
+			if (result.ec != std::errc() || parsedPort > std::numeric_limits<uint16_t>::max())
+			{
+				printUsage();
+				return 1;
+			}
+			advertisedPort = static_cast<uint16_t>(parsedPort);
 		}
 		else if (argument == "--workingDir")
 		{
@@ -177,7 +200,7 @@ int main(int argc, char** argv)
 	switch (operation)
 	{
 	case Operation::Add:
-		return addClient(*storage, name);
+		return addClient(*storage, name, advertisedPort);
 	case Operation::List:
 		return listClients(*storage);
 	case Operation::Remove:

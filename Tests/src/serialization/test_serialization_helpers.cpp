@@ -135,6 +135,73 @@ TEST(SerializationHelpers, ByteAndUint8Roundtrip_TracksReadAndWrittenBytes)
 	}
 }
 
+TEST(SerializationHelpers, Uint16Roundtrip_TracksReadAndWrittenBytes)
+{
+	std::array<std::byte, 8> buffer{};
+
+	{
+		Serialization::GenericSerializationWrapper serializer{ buffer };
+		EXPECT_TRUE(serializer.writeUint16(0, "test uint16 zero"));
+		EXPECT_TRUE(serializer.writeUint16(0xFFFF, "test uint16 max"));
+		EXPECT_TRUE(serializer.writeUint16(0x1234, "test uint16 middle"));
+		EXPECT_EQ(serializer.getBytesWritten(), size_t{ 6 });
+	}
+
+	{
+		Serialization::GenericDeserializationWrapper deserializer{ buffer };
+		uint16_t resultUint16{};
+		EXPECT_TRUE(deserializer.readUint16(resultUint16, "test uint16 zero"));
+		EXPECT_EQ(resultUint16, uint16_t{ 0 });
+		EXPECT_EQ(deserializer.getBytesRead(), size_t{ 2 });
+		EXPECT_TRUE(deserializer.readUint16(resultUint16, "test uint16 max"));
+		EXPECT_EQ(resultUint16, uint16_t{ 0xFFFF });
+		EXPECT_EQ(deserializer.getBytesRead(), size_t{ 4 });
+		EXPECT_TRUE(deserializer.readUint16(resultUint16, "test uint16 middle"));
+		EXPECT_EQ(resultUint16, uint16_t{ 0x1234 });
+		EXPECT_EQ(deserializer.getBytesRead(), size_t{ 6 });
+	}
+}
+
+TEST(SerializationHelpers, Uint16WriteWithOnlyOneByteLeft_Fails)
+{
+	std::array<std::byte, 32> buffer{};
+
+	// make sure there is some space after the allowed buffer left so we can check for writing out of bounds
+	Serialization::GenericSerializationWrapper serializer{ std::span(buffer).subspan(0, 16) };
+	// write data until the end of the buffer
+	ASSERT_TRUE(serializer.writeFixedData(vectorToArray<15>(hexToBytes("1234567890ABCDEF1234567890ABCD")), "fill data"));
+	// write one more byte so only 1 byte is left in the allowed buffer
+	ASSERT_TRUE(serializer.writeByte(std::byte(0x25), "fill byte"));
+
+	AssertHelper::ScopedAssertDisabler d{};
+	EXPECT_FALSE(serializer.writeUint16(0xFFFF, "test uint16"));
+	EXPECT_EQ(serializer.getBytesWritten(), size_t{ 16 });
+
+	// 15 bytes of fill data, 1 byte of fill byte, then 16 bytes left in the buffer
+	std::string expectedHex = "1234567890ABCDEF1234567890ABCD25";
+	expectedHex += std::string(32, '0');
+	EXPECT_EQ(buffer, vectorToArray<32>(hexToBytes(expectedHex)));
+}
+
+TEST(SerializationHelpers, Uint16ReadFromBufferWithOnlyOneByteLeft_Fails)
+{
+	std::array<std::byte, 32> buffer{};
+
+	Serialization::GenericDeserializationWrapper deserializer{ std::span(buffer).subspan(0, 16) };
+
+	// write data until the end of the buffer
+	std::array<std::byte, 15> firstBytes;
+	ASSERT_TRUE(deserializer.readFixedData(firstBytes, "fill data"));
+	// read one more byte so only 1 byte is left in the allowed buffer
+	std::byte fillByte{};
+	ASSERT_TRUE(deserializer.readByte(fillByte, "fill byte"));
+
+	AssertHelper::ScopedAssertDisabler d{};
+	uint16_t resultUint16{};
+	EXPECT_FALSE(deserializer.readUint16(resultUint16, "test uint16"));
+	EXPECT_EQ(deserializer.getBytesRead(), size_t{ 16 });
+}
+
 TEST(SerializationHelpers, GenericSerializationWrapper_SerializesVeryLongString_Fails)
 {
 	std::array<std::byte, 300> buffer{};

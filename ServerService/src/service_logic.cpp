@@ -46,10 +46,11 @@ namespace ServerService
 				int32_t lastPeriodIndex,
 				HiddenNsdServer::ClientHashes& clientHashes,
 				HiddenNsdServer::ClientEncryptionKeys& encryptionKeys,
+				HiddenNsdServer::ClientPorts& clientPorts,
 				HiddenNsdServer::ClientHashIds& hashIds,
 				Cryptography::IdentificationTagMap& tagMap
 			) {
-				storageInitFn(lastPeriodIndex, clientHashes, encryptionKeys, hashIds, tagMap);
+				storageInitFn(lastPeriodIndex, clientHashes, encryptionKeys, clientPorts, hashIds, tagMap);
 				clientIds = hashIds;
 			};
 
@@ -57,11 +58,12 @@ namespace ServerService
 			[&storageUpdateFn, &clientIds](
 				HiddenNsdServer::ClientHashes& clientHashes,
 				HiddenNsdServer::ClientEncryptionKeys& encryptionKeys,
+				HiddenNsdServer::ClientPorts& clientPorts,
 				HiddenNsdServer::ClientHashIds& hashIds,
 				size_t& outNumAddedClients,
 				std::vector<size_t>& clientsToRemove
 			) {
-				storageUpdateFn(clientHashes, encryptionKeys, hashIds, outNumAddedClients, clientsToRemove);
+				storageUpdateFn(clientHashes, encryptionKeys, clientPorts, hashIds, outNumAddedClients, clientsToRemove);
 				clientIds = hashIds;
 			};
 
@@ -72,7 +74,6 @@ namespace ServerService
 			Network::AddressType::IpV4,
 			"0.0.0.0",
 			config.discoveryPort,
-			config.advertisedPort,
 			std::span<const std::byte>{},
 			initHashesAndTagsFn,
 			updateHashesFn,

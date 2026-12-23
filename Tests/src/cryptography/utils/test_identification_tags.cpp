@@ -610,7 +610,8 @@ TEST(IdentificationTags, ApplyPendingRemovals_NoClientsToRemove_ChangesNothing)
 	std::vector<uint32_t> clientIds = { 42 };
 
 	std::vector<size_t> clientsToRemove;
-	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, tagMap, std::move(clientsToRemove));
+	std::vector<uint16_t> clientPorts(1, 0);
+	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, clientPorts, tagMap, std::move(clientsToRemove));
 
 	ASSERT_EQ(clientHashes.size(), size_t{ 1 });
 	ASSERT_EQ(clientIds.size(), size_t{ 1 });
@@ -650,7 +651,8 @@ TEST(IdentificationTags, ApplyPendingRemovals_RemoveMiddleClient_CompactsDataAnd
 	tagMap.removeClientTags(1);
 
 	std::vector<size_t> clientsToRemove = { 1 };
-	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, tagMap, std::move(clientsToRemove));
+	std::vector<uint16_t> clientPorts(3, 0);
+	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, clientPorts, tagMap, std::move(clientsToRemove));
 
 	ASSERT_EQ(clientHashes.size(), size_t{ 2 });
 	ASSERT_EQ(clientIds.size(), size_t{ 2 });
@@ -708,7 +710,8 @@ TEST(IdentificationTags, ApplyPendingRemovals_RemoveMultipleUnorderedClients_Rem
 
 	// the list is intentionally not sorted, the function has to sort it itself
 	std::vector<size_t> clientsToRemove = { 2, 0 };
-	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, tagMap, std::move(clientsToRemove));
+	std::vector<uint16_t> clientPorts(4, 0);
+	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, clientPorts, tagMap, std::move(clientsToRemove));
 
 	ASSERT_EQ(clientHashes.size(), size_t{ 2 });
 	ASSERT_EQ(clientIds.size(), size_t{ 2 });

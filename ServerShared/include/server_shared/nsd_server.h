@@ -16,7 +16,6 @@ namespace ServiceFinder::Server
 		Network::AddressType addressType = Network::AddressType::IpV4;
 		const char* interfaceAddress = "0.0.0.0";
 		uint16_t discoveryPort = 5355;
-		uint16_t advertisedPort = 0;
 		std::string sharedSecret;
 	};
 

@@ -33,15 +33,17 @@ namespace ServiceFinder::Server
 		const Network::AutoclosingSocket socket = Network::AutoclosingSocket(std::get<Network::RawSocket>(socketResult));
 
 		const HiddenNsdServer::InitHashesAndTagsFn initHashesAndTagsFn =
-			[&config, &credentials](
+			[&credentials](
 				int32_t lastPeriodIndex,
 				HiddenNsdServer::ClientHashes& clientHashes,
 				HiddenNsdServer::ClientEncryptionKeys& encryptionKeys,
+				HiddenNsdServer::ClientPorts& clientPorts,
 				HiddenNsdServer::ClientHashIds& clientHashIds,
 				Cryptography::IdentificationTagMap& tagMap
 			) {
 				clientHashes.push_back(credentials.identificationHash.clone());
 				encryptionKeys.push_back(credentials.encryptionKey.clone());
+				clientPorts.push_back(0);
 				clientHashIds.push_back(0);
 
 				// Cover the previous, current and next day so small clock differences don't break discovery.
@@ -59,6 +61,7 @@ namespace ServiceFinder::Server
 			[](
 				HiddenNsdServer::ClientHashes&,
 				HiddenNsdServer::ClientEncryptionKeys&,
+				HiddenNsdServer::ClientPorts&,
 				HiddenNsdServer::ClientHashIds&,
 				size_t& outNumAddedClients,
 				std::vector<size_t>&
@@ -74,7 +77,6 @@ namespace ServiceFinder::Server
 			config.addressType,
 			config.interfaceAddress,
 			config.discoveryPort,
-			config.advertisedPort,
 			{},
 			initHashesAndTagsFn,
 			updateHashesFn,

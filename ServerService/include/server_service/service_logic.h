@@ -16,7 +16,6 @@ namespace ServerService
 	{
 		std::filesystem::path workingDir = ".";
 		uint16_t discoveryPort = ServiceFinder::kDiscoveryPort;
-		uint16_t advertisedPort = 0;
 	};
 
 	[[nodiscard]] std::optional<std::string> startService(const Config& config);

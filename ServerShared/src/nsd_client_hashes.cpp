@@ -9,11 +9,11 @@ namespace ServerShared
 {
 	HiddenNsdServer::InitHashesAndTagsFn makeNsdClientHashesInit(ServerConfigStorage& configStorage)
 	{
-		return [&configStorage](int32_t currentPeriodIndex, std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
+		return [&configStorage](int32_t currentPeriodIndex, std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, HiddenNsdServer::ClientPorts& clientPorts, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
 			std::vector<size_t> indicesToRemove;
 			size_t numAdded;
 			std::optional<uint32_t> readVersion;
-			configStorage.updateNsdIdentificationHashes(clientHashes, encryptionKeys, clientIndices, numAdded, indicesToRemove, std::nullopt, readVersion);
+			configStorage.updateNsdIdentificationHashes(clientHashes, encryptionKeys, clientPorts, clientIndices, numAdded, indicesToRemove, std::nullopt, readVersion);
 
 			const int32_t firstPeriodIndexToPopulate = currentPeriodIndex - 1;
 			const int32_t lastPeriodIndexToPopulate = currentPeriodIndex + 1;
@@ -34,8 +34,14 @@ namespace ServerShared
 
 	HiddenNsdServer::UpdateHashesFn makeNsdClientHashesUpdater(ServerConfigStorage& configStorage, std::optional<uint32_t>& lastReadVersion)
 	{
-		return [&configStorage, &lastReadVersion](HiddenNsdServer::ClientHashes& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, HiddenNsdServer::ClientHashIds& clientIndices, size_t& outNumClientsAdded, std::vector<size_t>& clientsToRemove) {
-			configStorage.updateNsdIdentificationHashes(clientHashes, encryptionKeys, clientIndices, outNumClientsAdded, clientsToRemove, lastReadVersion, lastReadVersion);
+		return [&configStorage, &lastReadVersion](HiddenNsdServer::ClientHashes& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, HiddenNsdServer::ClientPorts& clientPorts, HiddenNsdServer::ClientHashIds& clientIndices, size_t& outNumClientsAdded, std::vector<size_t>& clientsToRemove) {
+			// updateNsdIdentificationHashes requires ports.size() == encryptionKeys.size() on entry,
+			// but it only pushes a port for each newly added client, so grow the vector first
+			if (clientPorts.size() < encryptionKeys.size())
+			{
+				clientPorts.resize(encryptionKeys.size());
+			}
+			configStorage.updateNsdIdentificationHashes(clientHashes, encryptionKeys, clientPorts, clientIndices, outNumClientsAdded, clientsToRemove, lastReadVersion, lastReadVersion);
 		};
 	}
 

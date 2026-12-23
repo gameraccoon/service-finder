@@ -80,13 +80,14 @@ TEST_F(NsdClientSharedTest, MatchingSecret_RunNsdClient_FindsServerAndForwardsEx
 	const ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(secret);
 	const std::array<std::byte, 4> payload = { std::byte{ 1 }, std::byte{ 2 }, std::byte{ 3 }, std::byte{ 4 } };
 
-	auto initHashesAndTagsFn = [&credentials](int32_t currentPeriod, HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientEncryptionKeys& encryptionKeys, HiddenNsdServer::ClientHashIds& clientHashIds, Cryptography::IdentificationTagMap& tagMap) {
+	auto initHashesAndTagsFn = [&credentials](int32_t currentPeriod, HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientEncryptionKeys& encryptionKeys, HiddenNsdServer::ClientPorts& clientPorts, HiddenNsdServer::ClientHashIds& clientHashIds, Cryptography::IdentificationTagMap& tagMap) {
 		clientHashes.push_back(credentials.identificationHash.clone());
 		encryptionKeys.push_back(credentials.encryptionKey.clone());
+		clientPorts.push_back(3456);
 		clientHashIds.push_back(0);
 		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
 	};
-	auto updateHashesFn = [](HiddenNsdServer::ClientHashes&, HiddenNsdServer::ClientEncryptionKeys&, HiddenNsdServer::ClientHashIds&, size_t& outNumAddedClients, std::vector<size_t>&) {
+	auto updateHashesFn = [](HiddenNsdServer::ClientHashes&, HiddenNsdServer::ClientEncryptionKeys&, HiddenNsdServer::ClientPorts&, HiddenNsdServer::ClientHashIds&, size_t& outNumAddedClients, std::vector<size_t>&) {
 		outNumAddedClients = 0;
 	};
 	auto onTagConsumedFn = [](const Cryptography::IdentificationTagMap::TagPayload&) {
@@ -98,7 +99,6 @@ TEST_F(NsdClientSharedTest, MatchingSecret_RunNsdClient_FindsServerAndForwardsEx
 			Network::AddressType::IpV4,
 			"0.0.0.0",
 			1234,
-			3456,
 			payload,
 			initHashesAndTagsFn,
 			updateHashesFn,
@@ -130,13 +130,14 @@ TEST_F(NsdClientSharedTest, MultipleClientTags_RunNsdClient_FindsServer)
 	const std::string secret = "secret with several tags";
 	const ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(secret);
 
-	auto initHashesAndTagsFn = [&credentials](int32_t currentPeriod, HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientEncryptionKeys& encryptionKeys, HiddenNsdServer::ClientHashIds& clientHashIds, Cryptography::IdentificationTagMap& tagMap) {
+	auto initHashesAndTagsFn = [&credentials](int32_t currentPeriod, HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientEncryptionKeys& encryptionKeys, HiddenNsdServer::ClientPorts& clientPorts, HiddenNsdServer::ClientHashIds& clientHashIds, Cryptography::IdentificationTagMap& tagMap) {
 		clientHashes.push_back(credentials.identificationHash.clone());
 		encryptionKeys.push_back(credentials.encryptionKey.clone());
+		clientPorts.push_back(3456);
 		clientHashIds.push_back(0);
 		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
 	};
-	auto updateHashesFn = [](HiddenNsdServer::ClientHashes&, HiddenNsdServer::ClientEncryptionKeys&, HiddenNsdServer::ClientHashIds&, size_t& outNumAddedClients, std::vector<size_t>&) {
+	auto updateHashesFn = [](HiddenNsdServer::ClientHashes&, HiddenNsdServer::ClientEncryptionKeys&, HiddenNsdServer::ClientPorts&, HiddenNsdServer::ClientHashIds&, size_t& outNumAddedClients, std::vector<size_t>&) {
 		outNumAddedClients = 0;
 	};
 	auto onTagConsumedFn = [](const Cryptography::IdentificationTagMap::TagPayload&) {
@@ -148,7 +149,6 @@ TEST_F(NsdClientSharedTest, MultipleClientTags_RunNsdClient_FindsServer)
 			Network::AddressType::IpV4,
 			"0.0.0.0",
 			1234,
-			3456,
 			{},
 			initHashesAndTagsFn,
 			updateHashesFn,
@@ -177,13 +177,14 @@ TEST_F(NsdClientSharedTest, WrongSecret_RunNsdClient_FindsNothing)
 	const Network::RawSocket serverSocket = mocks.openListenServerSocket("10.101.1.4");
 	const ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials("the right secret");
 
-	auto initHashesAndTagsFn = [&credentials](int32_t currentPeriod, HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientEncryptionKeys& encryptionKeys, HiddenNsdServer::ClientHashIds& clientHashIds, Cryptography::IdentificationTagMap& tagMap) {
+	auto initHashesAndTagsFn = [&credentials](int32_t currentPeriod, HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientEncryptionKeys& encryptionKeys, HiddenNsdServer::ClientPorts& clientPorts, HiddenNsdServer::ClientHashIds& clientHashIds, Cryptography::IdentificationTagMap& tagMap) {
 		clientHashes.push_back(credentials.identificationHash.clone());
 		encryptionKeys.push_back(credentials.encryptionKey.clone());
+		clientPorts.push_back(3456);
 		clientHashIds.push_back(0);
 		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
 	};
-	auto updateHashesFn = [](HiddenNsdServer::ClientHashes&, HiddenNsdServer::ClientEncryptionKeys&, HiddenNsdServer::ClientHashIds&, size_t& outNumAddedClients, std::vector<size_t>&) {
+	auto updateHashesFn = [](HiddenNsdServer::ClientHashes&, HiddenNsdServer::ClientEncryptionKeys&, HiddenNsdServer::ClientPorts&, HiddenNsdServer::ClientHashIds&, size_t& outNumAddedClients, std::vector<size_t>&) {
 		outNumAddedClients = 0;
 	};
 	auto onTagConsumedFn = [](const Cryptography::IdentificationTagMap::TagPayload&) {
@@ -195,7 +196,6 @@ TEST_F(NsdClientSharedTest, WrongSecret_RunNsdClient_FindsNothing)
 			Network::AddressType::IpV4,
 			"0.0.0.0",
 			1234,
-			3456,
 			{},
 			initHashesAndTagsFn,
 			updateHashesFn,
@@ -229,7 +229,6 @@ TEST_F(NsdClientSharedTest, SameSecret_ActualServerAndClient_DiscoversServer)
 
 	ServiceFinder::Server::NsdServerConfig serverConfig;
 	serverConfig.discoveryPort = 1234;
-	serverConfig.advertisedPort = 3456;
 	serverConfig.sharedSecret = "end to end shared secret";
 
 	std::optional<std::string> serverError;
@@ -259,7 +258,7 @@ TEST_F(NsdClientSharedTest, SameSecret_ActualServerAndClient_DiscoversServer)
 	EXPECT_FALSE(clientError.has_value());
 	ASSERT_EQ(results.size(), size_t{ 1 });
 	EXPECT_EQ(results.front().state, NsdUtils::DiscoveryState::Added);
-	EXPECT_EQ(results.front().address.toString(), "10.101.2.1:3456");
+	EXPECT_EQ(results.front().address.toString(), "10.101.2.1:0");
 	EXPECT_FALSE(serverError.has_value());
 }
 
@@ -274,14 +273,15 @@ TEST_F(NsdClientSharedTest, NonDefaultPeriodAndTagIndex_RunNsdClient_FindsServer
 	const std::string secret = "secret with reserved tag indices";
 	const ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(secret);
 
-	auto initHashesAndTagsFn = [&credentials](int32_t currentPeriod, HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientEncryptionKeys& encryptionKeys, HiddenNsdServer::ClientHashIds& clientHashIds, Cryptography::IdentificationTagMap& tagMap) {
+	auto initHashesAndTagsFn = [&credentials](int32_t currentPeriod, HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientEncryptionKeys& encryptionKeys, HiddenNsdServer::ClientPorts& clientPorts, HiddenNsdServer::ClientHashIds& clientHashIds, Cryptography::IdentificationTagMap& tagMap) {
 		clientHashes.push_back(credentials.identificationHash.clone());
 		encryptionKeys.push_back(credentials.encryptionKey.clone());
+		clientPorts.push_back(3456);
 		clientHashIds.push_back(0);
 		const std::array<uint32_t, 1> firstUnconsumedIndexes = { FirstTagIndexInPeriod };
 		tagMap.appendOneClientTagsForPeriods(clientHashes[0], 0, currentPeriod, currentPeriod, firstUnconsumedIndexes);
 	};
-	auto updateHashesFn = [](HiddenNsdServer::ClientHashes&, HiddenNsdServer::ClientEncryptionKeys&, HiddenNsdServer::ClientHashIds&, size_t& outNumAddedClients, std::vector<size_t>&) {
+	auto updateHashesFn = [](HiddenNsdServer::ClientHashes&, HiddenNsdServer::ClientEncryptionKeys&, HiddenNsdServer::ClientPorts&, HiddenNsdServer::ClientHashIds&, size_t& outNumAddedClients, std::vector<size_t>&) {
 		outNumAddedClients = 0;
 	};
 
@@ -302,7 +302,6 @@ TEST_F(NsdClientSharedTest, NonDefaultPeriodAndTagIndex_RunNsdClient_FindsServer
 			Network::AddressType::IpV4,
 			"0.0.0.0",
 			1234,
-			3456,
 			{},
 			initHashesAndTagsFn,
 			updateHashesFn,

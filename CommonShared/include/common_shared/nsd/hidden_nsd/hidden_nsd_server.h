@@ -18,9 +18,10 @@ namespace HiddenNsdServer
 	using ClientHashes = std::vector<Cryptography::HashResult>;
 	using ClientEncryptionKeys = std::vector<Cryptography::CipherKey>;
 	using ClientHashIds = std::vector<uint32_t>;
+	using ClientPorts = std::vector<uint16_t>;
 
-	using InitHashesAndTagsFn = std::function<void(int32_t lastPeriodIndex, ClientHashes& outClientHashes, ClientEncryptionKeys& outEncryptionKeys, ClientHashIds& outHashesIds, Cryptography::IdentificationTagMap& outTagMap)>;
-	using UpdateHashesFn = std::function<void(ClientHashes& clientHashes, ClientEncryptionKeys& encryptionKeys, ClientHashIds& hashesIds, size_t& outNumAddedClients, std::vector<size_t>& inOutClientsToRemove)>;
+	using InitHashesAndTagsFn = std::function<void(int32_t lastPeriodIndex, ClientHashes& outClientHashes, ClientEncryptionKeys& outEncryptionKeys, ClientPorts& outClientPorts, ClientHashIds& outHashesIds, Cryptography::IdentificationTagMap& outTagMap)>;
+	using UpdateHashesFn = std::function<void(ClientHashes& clientHashes, ClientEncryptionKeys& encryptionKeys, ClientPorts& clientPorts, ClientHashIds& hashesIds, size_t& outNumAddedClients, std::vector<size_t>& inOutClientsToRemove)>;
 	using OnTagConsumedFn = std::function<void(const Cryptography::IdentificationTagMap::TagPayload&)>;
 
 	struct SetupError
@@ -44,7 +45,6 @@ namespace HiddenNsdServer
 		Network::AddressType addressType,
 		const char* interfaceAddressStr,
 		uint16_t port,
-		uint16_t advertizedPort,
 		std::span<const std::byte> extraData,
 		const InitHashesAndTagsFn& initHashesAndTagsFn,
 		const UpdateHashesFn& updateHashesFn,

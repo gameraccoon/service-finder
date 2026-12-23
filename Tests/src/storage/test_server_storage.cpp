@@ -41,13 +41,14 @@ protected:
 		return std::optional<std::array<uint32_t, 3>>{ { previous, current, next } };
 	}
 
-	static ServerConfigStorage::ClientBinding makeBinding(std::string clientName, const std::string& secret)
+	static ServerConfigStorage::ClientBinding makeBinding(std::string clientName, const std::string& secret, uint16_t advertisedPort = 0)
 	{
 		const ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(secret);
 		ServerConfigStorage::ClientBinding binding;
 		binding.clientName = std::move(clientName);
 		binding.identificationHash = credentials.identificationHash.clone();
 		binding.encryptionKey = credentials.encryptionKey.clone();
+		binding.advertisedPort = advertisedPort;
 		return binding;
 	}
 
@@ -186,6 +187,67 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedClientAndGetIt_ReturnsTheBinding)
 	EXPECT_EQ(result->encryptionKey, expected.encryptionKey);
 }
 
+TEST_F(ServerStorageTest, Storage_AddConfirmedClientWithAdvertisedPort_RoundTripsThePort)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx = configStorage->addConfirmedClientBinding(makeBinding("asdf", "super-secret", 3456));
+	ASSERT_TRUE(idx.has_value());
+
+	const std::optional<ServerConfigStorage::ClientBinding> result = configStorage->getConfirmedClientBinding(*idx);
+	ASSERT_TRUE(result.has_value());
+	EXPECT_EQ(result->advertisedPort, uint16_t{ 3456 });
+}
+
+TEST_F(ServerStorageTest, Storage_AddConfirmedClientWithMaxAdvertisedPort_RoundTripsThePort)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx = configStorage->addConfirmedClientBinding(makeBinding("asdf", "super-secret", 0xFFFF));
+	ASSERT_TRUE(idx.has_value());
+
+	const std::optional<ServerConfigStorage::ClientBinding> result = configStorage->getConfirmedClientBinding(*idx);
+	ASSERT_TRUE(result.has_value());
+	EXPECT_EQ(result->advertisedPort, uint16_t{ 0xFFFF });
+}
+
+TEST_F(ServerStorageTest, Storage_AddConfirmedClientWithDefaultAdvertisedPort_ReadsBackZero)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx = configStorage->addConfirmedClientBinding(makeBinding("asdf", "super-secret"));
+	ASSERT_TRUE(idx.has_value());
+
+	const std::optional<ServerConfigStorage::ClientBinding> result = configStorage->getConfirmedClientBinding(*idx);
+	ASSERT_TRUE(result.has_value());
+	EXPECT_EQ(result->advertisedPort, uint16_t{ 0 });
+}
+
+TEST_F(ServerStorageTest, DatabaseWithBindingWithAdvertisedPort_ReopenStorage_PortPersists)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx = configStorage->addConfirmedClientBinding(makeBinding("one", "s1", 3456));
+	ASSERT_TRUE(idx.has_value());
+	configStorage->addConfirmedClientBinding(makeBinding("two", "s2", 0xFFFF));
+	ASSERT_TRUE(idx.has_value());
+
+	configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const std::optional<ServerConfigStorage::ClientBinding> result1 = configStorage->getConfirmedClientBinding(*idx);
+	ASSERT_TRUE(result1.has_value());
+	EXPECT_EQ(result1->advertisedPort, uint16_t{ 3456 });
+
+	const std::optional<ServerConfigStorage::ClientBinding> result2 = configStorage->getConfirmedClientBinding(1);
+	ASSERT_TRUE(result2.has_value());
+	EXPECT_EQ(result2->advertisedPort, uint16_t{ 0xFFFF });
+}
+
 TEST_F(ServerStorageTest, Storage_AddConfirmedClientWithNameConflict_ReturnsClientWithUniqueName)
 {
 	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
@@ -245,7 +307,7 @@ TEST_F(ServerStorageTest, Storage_GetAllConfirmedClients_ReturnsAll)
 	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
 	ASSERT_TRUE(configStorage.has_value());
 
-	const auto idx1 = configStorage->addConfirmedClientBinding(makeBinding("one", "s1"));
+	const auto idx1 = configStorage->addConfirmedClientBinding(makeBinding("one", "s1", 3456));
 	const auto idx2 = configStorage->addConfirmedClientBinding(makeBinding("two", "s2"));
 	ASSERT_TRUE(idx1.has_value());
 	ASSERT_TRUE(idx2.has_value());
@@ -265,6 +327,8 @@ TEST_F(ServerStorageTest, Storage_GetAllConfirmedClients_ReturnsAll)
 	ASSERT_NE(c2, clients.end());
 	EXPECT_EQ(c1->clientName, "one");
 	EXPECT_EQ(c2->clientName, "two");
+	EXPECT_EQ(c1->advertisedPort, uint16_t{ 3456 });
+	EXPECT_EQ(c2->advertisedPort, uint16_t{ 0 });
 }
 
 TEST_F(ServerStorageTest, Storage_UpdateNsdIdentificationHashes_ReportsNewAndRemovedClients)
@@ -279,12 +343,13 @@ TEST_F(ServerStorageTest, Storage_UpdateNsdIdentificationHashes_ReportsNewAndRem
 
 	std::vector<Cryptography::HashResult> hashes;
 	std::vector<Cryptography::CipherKey> encryptionKeys;
+	std::vector<uint16_t> ports;
 	std::vector<ServerConfigStorage::ConnectionIdx> ids;
 	std::vector<size_t> toRemove;
 	size_t numAdded = 0;
 	std::optional<uint32_t> readVersion;
 
-	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, toRemove, std::nullopt, readVersion);
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ports, ids, numAdded, toRemove, std::nullopt, readVersion);
 	EXPECT_EQ(numAdded, size_t{ 1 });
 	ASSERT_EQ(hashes.size(), size_t{ 1 });
 	ASSERT_EQ(encryptionKeys.size(), size_t{ 1 });
@@ -299,7 +364,7 @@ TEST_F(ServerStorageTest, Storage_UpdateNsdIdentificationHashes_ReportsNewAndRem
 	const auto idx2 = configStorage->addConfirmedClientBinding(makeBinding("two", secret2));
 	ASSERT_TRUE(idx2.has_value());
 
-	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, toRemove, std::nullopt, readVersion);
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ports, ids, numAdded, toRemove, std::nullopt, readVersion);
 	EXPECT_EQ(numAdded, size_t{ 1 });
 	ASSERT_EQ(hashes.size(), size_t{ 2 });
 	EXPECT_EQ(ids[1], *idx2);
@@ -311,10 +376,62 @@ TEST_F(ServerStorageTest, Storage_UpdateNsdIdentificationHashes_ReportsNewAndRem
 
 	ASSERT_TRUE(configStorage->removeConfirmedClientBinding(*idx1));
 
-	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, toRemove, std::nullopt, readVersion);
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ports, ids, numAdded, toRemove, std::nullopt, readVersion);
 	EXPECT_EQ(numAdded, size_t{ 0 });
 	ASSERT_EQ(toRemove.size(), size_t{ 1 });
 	EXPECT_EQ(toRemove[0], size_t{ 0 });
+}
+
+TEST_F(ServerStorageTest, Storage_UpdateNsdIdentificationHashes_CollectsAdvertisedPortsAlongsideHashesAndKeys)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx1 = configStorage->addConfirmedClientBinding(makeBinding("one", "s1", 3456));
+	ASSERT_TRUE(idx1.has_value());
+	const auto idx2 = configStorage->addConfirmedClientBinding(makeBinding("two", "s2", 0xFFFF));
+	ASSERT_TRUE(idx2.has_value());
+	const auto idx3 = configStorage->addConfirmedClientBinding(makeBinding("three", "s3"));
+	ASSERT_TRUE(idx3.has_value());
+
+	std::vector<Cryptography::HashResult> hashes;
+	std::vector<Cryptography::CipherKey> encryptionKeys;
+	std::vector<uint16_t> ports;
+	std::vector<ServerConfigStorage::ConnectionIdx> ids;
+	std::vector<size_t> toRemove;
+	size_t numAdded = 0;
+	std::optional<uint32_t> readVersion;
+
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ports, ids, numAdded, toRemove, std::nullopt, readVersion);
+	EXPECT_EQ(numAdded, size_t{ 3 });
+	ASSERT_EQ(hashes.size(), size_t{ 3 });
+	ASSERT_EQ(encryptionKeys.size(), size_t{ 3 });
+	ASSERT_EQ(ports.size(), size_t{ 3 });
+	ASSERT_EQ(ids.size(), size_t{ 3 });
+	EXPECT_EQ(ids[0], *idx1);
+	EXPECT_EQ(ids[1], *idx2);
+	EXPECT_EQ(ids[2], *idx3);
+	EXPECT_EQ(ports[0], uint16_t{ 3456 });
+	EXPECT_EQ(ports[1], uint16_t{ 0xFFFF });
+	EXPECT_EQ(ports[2], uint16_t{ 0 });
+	EXPECT_TRUE(toRemove.empty());
+
+	// the ports must survive a rescan cycle and a newly added client's port must be appended
+	const auto idx4 = configStorage->addConfirmedClientBinding(makeBinding("four", "s4", 1234));
+	ASSERT_TRUE(idx4.has_value());
+
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ports, ids, numAdded, toRemove, std::nullopt, readVersion);
+	EXPECT_EQ(numAdded, size_t{ 1 });
+	ASSERT_EQ(hashes.size(), size_t{ 4 });
+	ASSERT_EQ(encryptionKeys.size(), size_t{ 4 });
+	ASSERT_EQ(ports.size(), size_t{ 4 });
+	ASSERT_EQ(ids.size(), size_t{ 4 });
+	EXPECT_EQ(ids[3], *idx4);
+	EXPECT_EQ(ports[0], uint16_t{ 3456 });
+	EXPECT_EQ(ports[1], uint16_t{ 0xFFFF });
+	EXPECT_EQ(ports[2], uint16_t{ 0 });
+	EXPECT_EQ(ports[3], uint16_t{ 1234 });
+	EXPECT_TRUE(toRemove.empty());
 }
 
 TEST_F(ServerStorageTest, DatabaseWithMatchingVersion_CallUpdateNsdIdentificationHashes_SkipsScan)
@@ -327,12 +444,13 @@ TEST_F(ServerStorageTest, DatabaseWithMatchingVersion_CallUpdateNsdIdentificatio
 
 	std::vector<Cryptography::HashResult> hashes;
 	std::vector<Cryptography::CipherKey> encryptionKeys;
+	std::vector<uint16_t> ports;
 	std::vector<ServerConfigStorage::ConnectionIdx> ids;
 	std::vector<size_t> toRemove;
 	size_t numAdded = 0;
 	std::optional<uint32_t> readVersion;
 
-	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, toRemove, std::nullopt, readVersion);
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ports, ids, numAdded, toRemove, std::nullopt, readVersion);
 	EXPECT_EQ(numAdded, size_t{ 1 });
 	ASSERT_TRUE(readVersion.has_value());
 
@@ -341,7 +459,7 @@ TEST_F(ServerStorageTest, DatabaseWithMatchingVersion_CallUpdateNsdIdentificatio
 	numAdded = 0;
 	toRemove.clear();
 
-	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, toRemove, lastKnownVersion, readVersion);
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ports, ids, numAdded, toRemove, lastKnownVersion, readVersion);
 	EXPECT_EQ(numAdded, size_t{ 0 });
 	EXPECT_TRUE(toRemove.empty());
 	ASSERT_EQ(hashes.size(), size_t{ 1 });
@@ -359,12 +477,13 @@ TEST_F(ServerStorageTest, DatabaseWithStaleVersion_CallUpdateNsdIdentificationHa
 
 	std::vector<Cryptography::HashResult> hashes;
 	std::vector<Cryptography::CipherKey> encryptionKeys;
+	std::vector<uint16_t> ports;
 	std::vector<ServerConfigStorage::ConnectionIdx> ids;
 	std::vector<size_t> toRemove;
 	size_t numAdded = 0;
 	std::optional<uint32_t> readVersion;
 
-	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, toRemove, std::nullopt, readVersion);
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ports, ids, numAdded, toRemove, std::nullopt, readVersion);
 	EXPECT_EQ(numAdded, size_t{ 1 });
 	ASSERT_TRUE(readVersion.has_value());
 	const std::optional<uint32_t> staleVersion = readVersion;
@@ -374,7 +493,7 @@ TEST_F(ServerStorageTest, DatabaseWithStaleVersion_CallUpdateNsdIdentificationHa
 
 	// the version bumped on the add, so the stale lastKnownVersion must not skip the scan
 	numAdded = 0;
-	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, toRemove, staleVersion, readVersion);
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ports, ids, numAdded, toRemove, staleVersion, readVersion);
 	EXPECT_EQ(numAdded, size_t{ 1 });
 	ASSERT_EQ(hashes.size(), size_t{ 2 });
 	EXPECT_EQ(ids[1], *idx2);
@@ -403,13 +522,14 @@ TEST_F(ServerStorageTest, DatabaseWithoutVersionDb_CallUpdateNsdIdentificationHa
 
 	std::vector<Cryptography::HashResult> hashes;
 	std::vector<Cryptography::CipherKey> encryptionKeys;
+	std::vector<uint16_t> ports;
 	std::vector<ServerConfigStorage::ConnectionIdx> ids;
 	std::vector<size_t> toRemove;
 	size_t numAdded = 0;
 	std::optional<uint32_t> readVersion;
 
 	// lastKnownVersion = nullopt must force the scan even though the version DB is absent
-	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, toRemove, std::nullopt, readVersion);
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ports, ids, numAdded, toRemove, std::nullopt, readVersion);
 	EXPECT_EQ(numAdded, size_t{ 1 });
 	ASSERT_EQ(hashes.size(), size_t{ 1 });
 	EXPECT_EQ(ids[0], uint32_t{ 0 });

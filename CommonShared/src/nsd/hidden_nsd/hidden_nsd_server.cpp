@@ -94,7 +94,7 @@ namespace HiddenNsdServer
 		return isThrottled;
 	}
 
-	static void updateClientAndPeriodData(int32_t& lastPeriodIndex, const UpdateHashesFn& updateHashesFn, ClientHashes& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, ClientHashIds& clientIds, TagMap& tagMap, std::vector<size_t>& clientsToRemove) noexcept
+	static void updateClientAndPeriodData(int32_t& lastPeriodIndex, const UpdateHashesFn& updateHashesFn, ClientHashes& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, ClientPorts& clientPorts, ClientHashIds& clientIds, TagMap& tagMap, std::vector<size_t>& clientsToRemove) noexcept
 	{
 		// we never move back in time, if the clocks drift back we keep the last used period
 		// periods are also measured in days or at least hours, so 32bit overflow is not
@@ -102,12 +102,12 @@ namespace HiddenNsdServer
 		const int32_t currentPeriodIndex = std::max(NsdUtils::getCurrentTagRotationPeriod(), lastPeriodIndex);
 
 		size_t numAddedClients = 0;
-		updateHashesFn(clientHashes, encryptionKeys, clientIds, numAddedClients, clientsToRemove);
+		updateHashesFn(clientHashes, encryptionKeys, clientPorts, clientIds, numAddedClients, clientsToRemove);
 		Cryptography::IdentificationTagsUtils::processClientModificationRequests(clientHashes, tagMap, lastPeriodIndex, currentPeriodIndex, numAddedClients, clientsToRemove);
 
 		if (currentPeriodIndex > lastPeriodIndex)
 		{
-			Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, tagMap, std::move(clientsToRemove));
+			Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, clientPorts, tagMap, std::move(clientsToRemove));
 			tagMap.updateTagMap(clientHashes, lastPeriodIndex, currentPeriodIndex);
 			lastPeriodIndex = currentPeriodIndex;
 		}
@@ -118,7 +118,6 @@ namespace HiddenNsdServer
 		const Network::AddressType addressType,
 		const char* interfaceAddressStr,
 		const uint16_t port,
-		const uint16_t advertizedPort,
 		std::span<const std::byte> extraData,
 		const InitHashesAndTagsFn& initHashesAndTagsFn,
 		const UpdateHashesFn& updateHashesFn,
@@ -141,7 +140,7 @@ namespace HiddenNsdServer
 		responsePlaintext.reserve(responsePlaintextSize);
 		Serialization::appendByte(responsePlaintext, std::byte(0x01)); // protocol version
 		Serialization::appendUint16(responsePlaintext, static_cast<uint16_t>(extraData.size())); // size of extra data
-		Serialization::appendUint16(responsePlaintext, advertizedPort); // port
+		Serialization::appendUint16(responsePlaintext, 0); // port, patched per-client before each answer
 		std::ranges::copy(extraData, std::back_inserter(responsePlaintext)); // extra data
 		Serialization::appendUint16(responsePlaintext, NsdInternalUtils::checksum16v1(std::span(responsePlaintext.begin() + 3, responsePlaintext.end()))); // checksum
 
@@ -154,9 +153,10 @@ namespace HiddenNsdServer
 
 		ClientHashes clientHashes;
 		ClientEncryptionKeys encryptionKeys;
+		ClientPorts clientPorts;
 		std::vector<uint32_t> clientIds;
 		TagMap tagMap{ TagsPerPeriod };
-		initHashesAndTagsFn(lastPeriodIndex, clientHashes, encryptionKeys, clientIds, tagMap);
+		initHashesAndTagsFn(lastPeriodIndex, clientHashes, encryptionKeys, clientPorts, clientIds, tagMap);
 		// store these between iterations, and apply at the end of each period
 		std::vector<size_t> clientsToRemove;
 
@@ -195,7 +195,7 @@ namespace HiddenNsdServer
 				continue;
 			}
 
-			updateClientAndPeriodData(lastPeriodIndex, updateHashesFn, clientHashes, encryptionKeys, clientIds, tagMap, clientsToRemove);
+			updateClientAndPeriodData(lastPeriodIndex, updateHashesFn, clientHashes, encryptionKeys, clientPorts, clientIds, tagMap, clientsToRemove);
 
 			bool hadMatch = false;
 			for (size_t i = 0; i < static_cast<size_t>(messageLength); i += expectedPacketSize)
@@ -209,6 +209,22 @@ namespace HiddenNsdServer
 					onTagConsumedFn(*tagPayload);
 
 					hadMatch = true;
+
+					// patch the advertised port of this client into the plaintext answer,
+					// the port field lives at offsets 3-4 and the checksum covers everything from offset 3 on
+					if (tagPayload->clientIndex < clientPorts.size())
+					{
+						const uint16_t clientPort = clientPorts[tagPayload->clientIndex];
+						responsePlaintext[3] = static_cast<std::byte>((clientPort >> 8) & 0xff);
+						responsePlaintext[4] = static_cast<std::byte>(clientPort & 0xff);
+						const std::span<const std::byte> checksummedData(responsePlaintext.begin() + 3, responsePlaintext.end() - 2);
+						Serialization::writeUint16(responsePlaintext[responsePlaintext.size() - 2], responsePlaintext[responsePlaintext.size() - 1], NsdInternalUtils::checksum16v1(checksummedData));
+					}
+					else
+					{
+						reportDebugError("Logical error: client index {} has no advertised port, {} ports were provided", tagPayload->clientIndex, clientPorts.size());
+					}
+
 					if (Cryptography::EncryptResult result = composeAnswer(*tagPayload, encryptionKeys, responsePlaintext, std::span(buf).subspan(0, responsePlaintextSize + Cryptography::CipherAuthDataSize)); result != Cryptography::EncryptResult::Success)
 					{
 						break;

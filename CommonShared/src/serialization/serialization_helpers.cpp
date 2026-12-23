@@ -56,6 +56,18 @@ namespace Serialization
 		return writeByte(std::byte(data), logName);
 	}
 
+	bool GenericSerializationWrapper::writeUint16(uint16_t data, std::string_view logName) noexcept
+	{
+		if (mBytesWritten + 2 > mBuffer.size()) [[unlikely]]
+		{
+			return Internal::reportBufferIsTooSmall(mBuffer.size(), mBytesWritten, logName, 2);
+		}
+
+		Serialization::writeUint16(mBuffer[mBytesWritten], mBuffer[mBytesWritten + 1], data);
+		mBytesWritten += 2;
+		return true;
+	}
+
 	bool GenericSerializationWrapper::writeUint32(uint32_t data, std::string_view logName) noexcept
 	{
 		if (mBytesWritten + 4 > mBuffer.size()) [[unlikely]]
@@ -117,6 +129,18 @@ namespace Serialization
 	bool GenericDeserializationWrapper::readUint8(uint8_t& outData, std::string_view logName) noexcept
 	{
 		return readByte(*reinterpret_cast<std::byte*>(&outData), logName);
+	}
+
+	bool GenericDeserializationWrapper::readUint16(uint16_t& outData, std::string_view logName) noexcept
+	{
+		if (mBytesRead + 2 > mBuffer.size()) [[unlikely]]
+		{
+			return Internal::reportBufferIsTooSmall(mBuffer.size(), mBytesRead, logName, 2);
+		}
+
+		outData = Serialization::readUint16(mBuffer[mBytesRead], mBuffer[mBytesRead + 1]);
+		mBytesRead += 2;
+		return true;
 	}
 
 	bool GenericDeserializationWrapper::readUint32(uint32_t& outData, std::string_view logName) noexcept
