@@ -10,7 +10,10 @@
 namespace ServerShared
 {
 	[[nodiscard]] HiddenNsdServer::InitHashesAndTagsFn makeNsdClientHashesInit(ServerConfigStorage& configStorage);
-	[[nodiscard]] HiddenNsdServer::UpdateHashesFn makeNsdClientHashesUpdater(ServerConfigStorage& configStorage);
+	[[nodiscard]] HiddenNsdServer::UpdateHashesFn makeNsdClientHashesUpdater(
+		ServerConfigStorage& configStorage,
+		std::optional<uint32_t>& lastReadVersion
+	);
 	[[nodiscard]] HiddenNsdServer::OnTagConsumedFn makeNsdClientTagConsumedFn(
 		ServerConfigStorage& configStorage,
 		const std::vector<ServerConfigStorage::ConnectionIdx>& clientIds

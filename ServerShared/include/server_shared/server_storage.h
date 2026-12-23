@@ -44,7 +44,7 @@ public:
 	[[nodiscard]] std::vector<ConfirmedClientListItem> getAllConfirmedClients() noexcept;
 	[[nodiscard]] bool hasConfirmedClientBinding(ConnectionIdx connectionIdx) noexcept;
 
-	void updateNsdIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<Cryptography::CipherKey>& inOutEncryptionKeys, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove) noexcept;
+	void updateNsdIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<Cryptography::CipherKey>& inOutEncryptionKeys, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove, const std::optional<uint32_t>& lastKnownVersion, std::optional<uint32_t>& outReadVersion) noexcept;
 
 	[[nodiscard]] std::optional<std::array<uint32_t, 3>> getFirstIdentificationKeyIndexesInPeriods(ConnectionIdx connectionIdx, uint32_t currentPeriodIndex) noexcept;
 	void consumeIdentificationKeyIndexesInPeriod(ConnectionIdx connectionIdx, uint32_t periodIndex, uint32_t lastIndexInPeriodToConsume) noexcept;

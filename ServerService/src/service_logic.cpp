@@ -37,7 +37,9 @@ namespace ServerService
 		// HiddenNsdServer so consumed tags can be attributed to the right client.
 		std::vector<ServerConfigStorage::ConnectionIdx> clientIds;
 		const HiddenNsdServer::InitHashesAndTagsFn storageInitFn = ServerShared::makeNsdClientHashesInit(*storage);
-		const HiddenNsdServer::UpdateHashesFn storageUpdateFn = ServerShared::makeNsdClientHashesUpdater(*storage);
+		// nullopt = force first scan; the updater hands back the version it read.
+		std::optional<uint32_t> lastReadBindingVersion;
+		const HiddenNsdServer::UpdateHashesFn storageUpdateFn = ServerShared::makeNsdClientHashesUpdater(*storage, lastReadBindingVersion);
 
 		const HiddenNsdServer::InitHashesAndTagsFn initHashesAndTagsFn =
 			[&storageInitFn, &clientIds](
