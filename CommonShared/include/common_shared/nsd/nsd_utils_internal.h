@@ -26,11 +26,6 @@ namespace NsdInternalUtils
 
 	struct ClientDiscoveredServersData
 	{
-		// the std::vector solution is optimized for up to 8 servers, but up to 100 should be fine
-		// the assumption is that we won't have more than 1-2 servers at a time anyway
-
-		// we count generations based on our send timer
-		// we don't care about when we sent the broadcast that got the server to us
 		static constexpr int GENERATIONS_TO_MISS_TO_REMOVE = 2;
 		using DiscoveryGenerations = std::array<std::vector<NetworkAddressKey>, GENERATIONS_TO_MISS_TO_REMOVE>;
 
@@ -47,7 +42,6 @@ namespace NsdInternalUtils
 	extern std::function<int(Network::RawSocket, std::span<std::byte>, NetworkAddressKey&)> gRecvRequestMock;
 	extern std::function<int(Network::RawSocket, std::span<const std::byte>, NetworkAddressKey)> gSendAnswerMock;
 	extern std::function<int(Network::RawSocket, std::span<std::byte>, NetworkAddressKey&)> gRecvAnswerMock;
-	extern std::function<int32_t()> gGetTagRotationPeriodMock;
 #endif
 
 	[[nodiscard]] uint16_t checksum16v1(const std::span<const std::byte> data) noexcept;
@@ -69,6 +63,4 @@ namespace NsdInternalUtils
 
 	void registerDiscoveredServer(ClientDiscoveredServersData& discoveredServersData, const NetworkAddressKey& netAddress, const std::vector<std::byte>& extraData, uint16_t port, const NsdUtils::DiscoveryResultFunction& resultFunction);
 	void removeOldDiscoveredServers(ClientDiscoveredServersData& discoveredServersData, const NsdUtils::DiscoveryResultFunction& resultFunction) noexcept;
-
-	[[nodiscard]] int32_t getCurrentTagRotationPeriod() noexcept;
 } // namespace NsdInternalUtils

@@ -167,7 +167,7 @@ void NsdTestMocks::setUp()
 		outNetAddress = servers[serverSocketIdx]->netAddress;
 		return static_cast<int>(message->data.size());
 	};
-	NsdInternalUtils::gGetTagRotationPeriodMock = [this]() {
+	NsdUtils::gGetTagRotationPeriodMock = [this]() {
 		return currentKeyRotationPeriod;
 	};
 
@@ -189,7 +189,7 @@ void NsdTestMocks::tearDown()
 	NsdInternalUtils::gRecvRequestMock = nullptr;
 	NsdInternalUtils::gSendAnswerMock = nullptr;
 	NsdInternalUtils::gRecvAnswerMock = nullptr;
-	NsdInternalUtils::gGetTagRotationPeriodMock = nullptr;
+	NsdUtils::gGetTagRotationPeriodMock = nullptr;
 	NsdUtils::gOpenServerSocketMock = nullptr;
 
 	clients.clear();

@@ -13,12 +13,13 @@
 #include <utility>
 
 #include "common_shared/network/utils.h"
+#include "common_shared/nsd/nsd_utils.h"
 #include "common_shared/nsd/service_finder_config.h"
 #include "common_shared/utils/console_input.h"
 
 #include "client_shared/client_connection_helpers.h"
 #include "client_shared/client_storage.h"
-#include "client_shared/nsd_resolve.h"
+#include "client_shared/nsd_client.h"
 
 namespace
 {
@@ -139,10 +140,28 @@ namespace
 		ServiceFinder::Client::NsdClientConfig config;
 		config.discoveryPort = discoveryPort;
 		config.serverData = std::move(*binding);
+		config.periodIndex = NsdUtils::getCurrentTagRotationPeriod();
+
+		const uint32_t tagCount = static_cast<uint32_t>(config.clientTagCount * static_cast<size_t>(config.broadcastCount));
+		const std::optional<uint32_t> firstTagIndexInPeriod = storage.consumeNextIdentificationKeyIndicesInPeriod(serverName, static_cast<uint32_t>(config.periodIndex), tagCount);
+		if (!firstTagIndexInPeriod.has_value())
+		{
+			std::cerr << std::format("Failed to reserve identification tags for server '{}'\n", serverName);
+			return 1;
+		}
+		config.firstTagIndexInPeriod = *firstTagIndexInPeriod;
 
 		const SocketLibGuard socketGuard;
 		std::optional<NsdUtils::DiscoveryResult> result;
-		const std::optional<std::string> error = ClientShared::resolveFirstNsdServer(config, result);
+		const std::optional<std::string> error = ServiceFinder::Client::runNsdClient(
+			config,
+			[&result](NsdUtils::DiscoveryResult&& discoveryResult) {
+				if (discoveryResult.state == NsdUtils::DiscoveryState::Added && !result.has_value())
+				{
+					result.emplace(std::move(discoveryResult));
+				}
+			}
+		);
 		if (error.has_value())
 		{
 			std::cerr << std::format("Resolve error: {}\n", *error);

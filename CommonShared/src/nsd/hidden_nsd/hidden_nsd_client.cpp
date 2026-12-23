@@ -25,7 +25,6 @@ namespace HiddenNsdClient
 
 	[[nodiscard]] static bool decryptAnswer(std::vector<SentTag>& sentTags, const std::vector<NsdServerData>& serverData, uint32_t periodIndex, std::span<const std::byte> ciphertext, std::span<std::byte> outPlaintext) noexcept
 	{
-		// try to encrypt for all the servers we sent
 		for (size_t i = 0; i < sentTags.size(); ++i)
 		{
 			const SentTag& sentTag = sentTags[i];
@@ -54,7 +53,6 @@ namespace HiddenNsdClient
 		int messageLength = NsdInternalUtils::receiveNsdAnswer(socket, inOutBuffer, outNetAddress);
 		if (messageLength == -1) [[unlikely]]
 		{
-			// either failure or timeout, we don't distinguish them right now
 			return false;
 		}
 
@@ -70,7 +68,6 @@ namespace HiddenNsdClient
 		}
 		messageLength -= Cryptography::CipherAuthDataSize;
 
-		// the only supported protocol version for now is 1
 		if (plaintextBuffer[0] != std::byte(0x01)) [[unlikely]]
 		{
 			return false;
@@ -114,6 +111,7 @@ namespace HiddenNsdClient
 		const float timeBetweenBroadcastsSec,
 		const int numberOfBroadcasts,
 		const float extraWaitTimeAfterLastBroadcastSec,
+		const int32_t currentPeriodIndex,
 		const std::vector<NsdServerData>& serverData,
 		const NsdUtils::DiscoveryResultFunction& resultFunction
 	)
@@ -126,8 +124,6 @@ namespace HiddenNsdClient
 		const Network::AutoclosingSocket socket = Network::AutoclosingSocket(std::get<Network::RawSocket>(std::move(openSocketResult)));
 
 		NsdInternalUtils::ClientDiscoveredServersData discoveredServersData;
-
-		const int32_t currentPeriodIndex = NsdInternalUtils::getCurrentTagRotationPeriod();
 
 		constexpr size_t BUFFER_SIZE = 1024;
 		std::array<std::byte, BUFFER_SIZE> buffer;

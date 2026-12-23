@@ -99,7 +99,7 @@ namespace HiddenNsdServer
 		// we never move back in time, if the clocks drift back we keep the last used period
 		// periods are also measured in days or at least hours, so 32bit overflow is not
 		// something we should be concerned about
-		const int32_t currentPeriodIndex = std::max(NsdInternalUtils::getCurrentTagRotationPeriod(), lastPeriodIndex);
+		const int32_t currentPeriodIndex = std::max(NsdUtils::getCurrentTagRotationPeriod(), lastPeriodIndex);
 
 		size_t numAddedClients = 0;
 		updateHashesFn(clientHashes, encryptionKeys, clientIds, numAddedClients, clientsToRemove);
@@ -150,7 +150,7 @@ namespace HiddenNsdServer
 			return SetupError{ std::format("The actual size of responsePlaintext is {} bytes, expected {} bytes.", responsePlaintext.size(), responsePlaintextSize) };
 		}
 
-		int32_t lastPeriodIndex = NsdInternalUtils::getCurrentTagRotationPeriod();
+		int32_t lastPeriodIndex = NsdUtils::getCurrentTagRotationPeriod();
 
 		ClientHashes clientHashes;
 		ClientEncryptionKeys encryptionKeys;

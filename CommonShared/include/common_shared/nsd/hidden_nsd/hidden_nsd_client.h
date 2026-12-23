@@ -3,8 +3,10 @@
 
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "common_shared/cryptography/types/cipher_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
@@ -28,6 +30,7 @@ namespace HiddenNsdClient
 		float timeBetweenBroadcastsSec,
 		int numberOfBroadcasts,
 		float extraWaitTimeAfterLastBroadcastSec,
+		int32_t periodIndex,
 		const std::vector<NsdServerData>& serverData,
 		const NsdUtils::DiscoveryResultFunction& resultFunction
 	);

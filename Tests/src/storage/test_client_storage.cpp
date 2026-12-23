@@ -159,3 +159,32 @@ TEST_F(ClientConfigStorageTest, Storage_ConsumeNextIdentificationKeyIndicesInPer
 	ASSERT_TRUE(afterShift.has_value());
 	EXPECT_EQ(*afterShift, uint32_t{ 0 });
 }
+
+TEST_F(ClientConfigStorageTest, Storage_ConsumeNextIdentificationKeyIndicesInPeriod_RewindWithinWindowPreservesIndices)
+{
+	std::optional<ClientConfigStorage> storage = ClientConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	ASSERT_TRUE(storage->addServerBinding("server", makeServerData(std::byte{ 0x99 })));
+
+	ASSERT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod("server", 100, 4), uint32_t{ 0 });
+	ASSERT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod("server", 101, 2), uint32_t{ 0 });
+	// rewind by 1 period: the previously current period keeps its consumed index
+	EXPECT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod("server", 100, 3), uint32_t{ 4 });
+	EXPECT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod("server", 100, 1), uint32_t{ 7 });
+	EXPECT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod("server", 101, 1), uint32_t{ 2 });
+}
+
+TEST_F(ClientConfigStorageTest, Storage_ConsumeNextIdentificationKeyIndicesInPeriod_LargePeriodJumpResetsIndices)
+{
+	std::optional<ClientConfigStorage> storage = ClientConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	ASSERT_TRUE(storage->addServerBinding("server", makeServerData(std::byte{ 0xaa })));
+
+	ASSERT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod("server", 100, 10), uint32_t{ 0 });
+	// jump forward by more than 2 periods: all period indices are zeroed
+	EXPECT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod("server", 105, 3), uint32_t{ 0 });
+	// rewind by more than 2 periods: all period indices are zeroed again
+	EXPECT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod("server", 100, 2), uint32_t{ 0 });
+}

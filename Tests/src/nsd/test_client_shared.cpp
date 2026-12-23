@@ -2,8 +2,11 @@
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
@@ -16,6 +19,7 @@
 
 #include "common_shared/cryptography/utils/secret_derivation.h"
 #include "common_shared/nsd/hidden_nsd/hidden_nsd_server.h"
+#include "common_shared/nsd/nsd_utils_internal.h"
 
 #include "client_shared/client_connection_helpers.h"
 #include "client_shared/nsd_client.h"
@@ -32,6 +36,7 @@ namespace
 		config.broadcastCount = 5;
 		config.extraWaitTimeAfterLastBroadcastSec = 0.01f;
 		config.clientTagCount = clientTagCount;
+		config.periodIndex = NsdUtils::getCurrentTagRotationPeriod();
 		config.serverData = std::move(serverData);
 		return config;
 	}
@@ -256,4 +261,85 @@ TEST_F(NsdClientSharedTest, SameSecret_ActualServerAndClient_DiscoversServer)
 	EXPECT_EQ(results.front().state, NsdUtils::DiscoveryState::Added);
 	EXPECT_EQ(results.front().address.toString(), "10.101.2.1:3456");
 	EXPECT_FALSE(serverError.has_value());
+}
+
+TEST_F(NsdClientSharedTest, NonDefaultPeriodAndTagIndex_RunNsdClient_FindsServerAndUsesReservedIndices)
+{
+	constexpr int32_t PeriodIndex = 700;
+	constexpr uint32_t FirstTagIndexInPeriod = 10;
+	constexpr int BroadcastCount = 3;
+	mocks.setCurrentKeyRotationPeriod(PeriodIndex);
+
+	const Network::RawSocket serverSocket = mocks.openListenServerSocket("10.101.1.5");
+	const std::string secret = "secret with reserved tag indices";
+	const ServiceFinder::Secrets::NsdCredentials credentials = ServiceFinder::Secrets::deriveNsdCredentials(secret);
+
+	auto initHashesAndTagsFn = [&credentials](int32_t currentPeriod, HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientEncryptionKeys& encryptionKeys, HiddenNsdServer::ClientHashIds& clientHashIds, Cryptography::IdentificationTagMap& tagMap) {
+		clientHashes.push_back(credentials.identificationHash.clone());
+		encryptionKeys.push_back(credentials.encryptionKey.clone());
+		clientHashIds.push_back(0);
+		const std::array<uint32_t, 1> firstUnconsumedIndexes = { FirstTagIndexInPeriod };
+		tagMap.appendOneClientTagsForPeriods(clientHashes[0], 0, currentPeriod, currentPeriod, firstUnconsumedIndexes);
+	};
+	auto updateHashesFn = [](HiddenNsdServer::ClientHashes&, HiddenNsdServer::ClientEncryptionKeys&, HiddenNsdServer::ClientHashIds&, size_t& outNumAddedClients, std::vector<size_t>&) {
+		outNumAddedClients = 0;
+	};
+
+	std::mutex consumedMutex;
+	std::atomic<int> consumedCount{ 0 };
+	std::vector<Cryptography::IdentificationTagMap::TagPayload> consumedTags;
+	auto onTagConsumedFn = [&consumedMutex, &consumedCount, &consumedTags](const Cryptography::IdentificationTagMap::TagPayload& payload) {
+		{
+			std::scoped_lock l(consumedMutex);
+			consumedTags.push_back(payload);
+		}
+		consumedCount.fetch_add(1, std::memory_order::relaxed);
+	};
+
+	auto serverThread = std::thread([serverSocket, &initHashesAndTagsFn, &updateHashesFn, &onTagConsumedFn] {
+		HiddenNsdServer::listen(
+			serverSocket,
+			Network::AddressType::IpV4,
+			"0.0.0.0",
+			1234,
+			3456,
+			{},
+			initHashesAndTagsFn,
+			updateHashesFn,
+			onTagConsumedFn
+		);
+	});
+
+	ServiceFinder::Client::NsdClientConfig config = makeClientConfig(ClientShared::deriveServerDataFromSharedSecret(secret));
+	config.broadcastCount = BroadcastCount;
+	config.periodIndex = PeriodIndex;
+	config.firstTagIndexInPeriod = FirstTagIndexInPeriod;
+
+	std::vector<NsdUtils::DiscoveryResult> results;
+	const auto error = ServiceFinder::Client::runNsdClient(
+		config,
+		[&results](NsdUtils::DiscoveryResult&& result) {
+			results.push_back(std::move(result));
+		}
+	);
+
+	for (int i = 0; i < 2000 && consumedCount.load(std::memory_order::relaxed) < BroadcastCount; ++i)
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+
+	mocks.closeServerSocket(serverSocket);
+	serverThread.join();
+
+	EXPECT_FALSE(error.has_value());
+	ASSERT_EQ(results.size(), size_t{ 1 });
+	EXPECT_EQ(results.front().state, NsdUtils::DiscoveryState::Added);
+	EXPECT_EQ(results.front().address.toString(), "10.101.1.5:3456");
+
+	ASSERT_EQ(consumedTags.size(), size_t{ BroadcastCount });
+	for (int i = 0; i < BroadcastCount; ++i)
+	{
+		EXPECT_EQ(consumedTags[i].periodIndex, static_cast<uint32_t>(PeriodIndex));
+		EXPECT_EQ(consumedTags[i].keyIndexInPeriod, FirstTagIndexInPeriod + static_cast<uint32_t>(i));
+	}
 }

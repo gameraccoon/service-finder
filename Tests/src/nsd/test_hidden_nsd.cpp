@@ -94,6 +94,7 @@ TEST_F(HiddenNsdTest, NsdServer_StartClient_FindTheServer)
 		timeBetweenBroadcastsSec,
 		numberOfBroadcasts,
 		extraWaitTimeAfterLastBroadcastSec,
+		NsdUtils::getCurrentTagRotationPeriod(),
 		serverData,
 		answerFn
 	);
@@ -185,6 +186,7 @@ TEST_F(HiddenNsdTest, NsdServer_AddAndRemovePairedClient_ClientIsNotRecognizedAn
 		timeBetweenBroadcastsSec,
 		numberOfBroadcasts,
 		extraWaitTimeAfterLastBroadcastSec,
+		keyRotationPeriod,
 		serverData,
 		answerFn
 	);
@@ -202,6 +204,7 @@ TEST_F(HiddenNsdTest, NsdServer_AddAndRemovePairedClient_ClientIsNotRecognizedAn
 		timeBetweenBroadcastsSec,
 		numberOfBroadcasts,
 		extraWaitTimeAfterLastBroadcastSec,
+		keyRotationPeriod + 1,
 		serverData,
 		answerFn
 	);

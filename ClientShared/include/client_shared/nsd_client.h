@@ -22,12 +22,11 @@ namespace ServiceFinder::Client
 		int broadcastCount = ServiceFinder::kBroadcastCount;
 		float extraWaitTimeAfterLastBroadcastSec = ServiceFinder::kExtraWaitTimeAfterLastBroadcastSec;
 		size_t clientTagCount = ServiceFinder::kClientTagCount;
+		int32_t periodIndex = 0;
+		uint32_t firstTagIndexInPeriod = 0;
 		ClientConfigStorage::ServerData serverData;
 	};
 
-	// Uses the stored identification hash and answer encryption key, sends discovery
-	// requests and blocks while listening for answers. The result function is
-	// called for every discovered or lost server.
 	// Returns an error message on failure, or std::nullopt after a clean stop.
 	std::optional<std::string> runNsdClient(const NsdClientConfig& config, const NsdUtils::DiscoveryResultFunction& resultFunction);
 } // namespace ServiceFinder::Client

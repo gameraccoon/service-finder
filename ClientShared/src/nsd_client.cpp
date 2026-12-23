@@ -28,7 +28,7 @@ namespace ServiceFinder::Client
 			HiddenNsdClient::NsdServerData data;
 			data.hash = config.serverData.identificationTagHash.clone();
 			data.encryptionKey = config.serverData.answerEncryptionKey.clone();
-			data.keyIndexInPeriod = static_cast<int>(i * config.broadcastCount);
+			data.keyIndexInPeriod = static_cast<int>(config.firstTagIndexInPeriod + static_cast<uint32_t>(i * config.broadcastCount));
 			serverData.push_back(std::move(data));
 		}
 
@@ -38,6 +38,7 @@ namespace ServiceFinder::Client
 			config.broadcastIntervalSec,
 			config.broadcastCount,
 			config.extraWaitTimeAfterLastBroadcastSec,
+			config.periodIndex,
 			serverData,
 			resultFunction
 		);

@@ -3,8 +3,10 @@
 
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <variant>
+#include <vector>
 
 #include "common_shared/network/utils.h"
 
@@ -27,6 +29,8 @@ namespace NsdUtils
 
 #if defined(WITH_TESTS)
 	extern std::function<std::variant<Network::RawSocket, std::string>()> gOpenServerSocketMock;
+	extern std::function<int32_t()> gGetTagRotationPeriodMock;
 #endif
 	std::variant<Network::RawSocket, std::string> openNsdServerSocket(const Network::AddressType addressType);
+	[[nodiscard]] int32_t getCurrentTagRotationPeriod() noexcept;
 } // namespace NsdUtils
