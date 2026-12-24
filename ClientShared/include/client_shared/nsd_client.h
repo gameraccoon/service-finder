@@ -7,10 +7,11 @@
 #include <cstdint>
 #include <optional>
 
-#include "client_shared/client_storage.h"
 #include "common_shared/network/utils.h"
 #include "common_shared/nsd/nsd_utils.h"
 #include "common_shared/nsd/service_finder_config.h"
+
+#include "client_shared/client_storage.h"
 
 namespace ServiceFinder::Client
 {
@@ -21,7 +22,6 @@ namespace ServiceFinder::Client
 		float broadcastIntervalSec = ServiceFinder::kBroadcastIntervalSec;
 		int broadcastCount = ServiceFinder::kBroadcastCount;
 		float extraWaitTimeAfterLastBroadcastSec = ServiceFinder::kExtraWaitTimeAfterLastBroadcastSec;
-		size_t clientTagCount = ServiceFinder::kClientTagCount;
 		int32_t periodIndex = 0;
 		uint32_t firstTagIndexInPeriod = 0;
 		ClientConfigStorage::ServerData serverData;

@@ -142,7 +142,7 @@ namespace
 		config.serverData = std::move(*binding);
 		config.periodIndex = NsdUtils::getCurrentTagRotationPeriod();
 
-		const uint32_t tagCount = static_cast<uint32_t>(config.clientTagCount * static_cast<size_t>(config.broadcastCount));
+		const uint32_t tagCount = static_cast<uint32_t>(config.broadcastCount);
 		const std::optional<uint32_t> firstTagIndexInPeriod = storage.consumeNextIdentificationKeyIndicesInPeriod(serverName, static_cast<uint32_t>(config.periodIndex), tagCount);
 		if (!firstTagIndexInPeriod.has_value())
 		{

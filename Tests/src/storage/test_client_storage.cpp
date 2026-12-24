@@ -9,6 +9,8 @@
 
 #include <gtest/gtest.h>
 
+#include "common_shared/nsd/service_finder_config.h"
+
 #include "client_shared/client_storage.h"
 
 class ClientConfigStorageTest : public testing::Test
@@ -173,6 +175,26 @@ TEST_F(ClientConfigStorageTest, Storage_ConsumeNextIdentificationKeyIndicesInPer
 	EXPECT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod("server", 100, 3), uint32_t{ 4 });
 	EXPECT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod("server", 100, 1), uint32_t{ 7 });
 	EXPECT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod("server", 101, 1), uint32_t{ 2 });
+}
+
+TEST_F(ClientConfigStorageTest, Storage_ConsumeNextIdentificationKeyIndicesInPeriod_StaysWithinServerTagLimitOverManyResolves)
+{
+	std::optional<ClientConfigStorage> storage = ClientConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	ASSERT_TRUE(storage->addServerBinding("server", makeServerData(std::byte{ 0xbb })));
+
+	// ClientCli reserves one tag per broadcast, with kBroadcastCount = 2,
+	// while HiddenNsdServer::TagsPerPeriod = 256; at least 100 resolves must fit
+	// in a single period without running out of tags.
+	constexpr uint32_t ResolveTagCount = ServiceFinder::kBroadcastCount;
+	constexpr uint32_t TagsPerPeriod = static_cast<uint32_t>(ServiceFinder::kTagsPerPeriod);
+	for (uint32_t resolve = 0; resolve < 100; ++resolve)
+	{
+		const std::optional<uint32_t> firstIndex = storage->consumeNextIdentificationKeyIndicesInPeriod("server", 100, ResolveTagCount);
+		ASSERT_TRUE(firstIndex.has_value());
+		EXPECT_LT(*firstIndex, TagsPerPeriod) << "resolve " << resolve << " asks for tag indices beyond the server's tag map";
+	}
 }
 
 TEST_F(ClientConfigStorageTest, Storage_ConsumeNextIdentificationKeyIndicesInPeriod_LargePeriodJumpResetsIndices)

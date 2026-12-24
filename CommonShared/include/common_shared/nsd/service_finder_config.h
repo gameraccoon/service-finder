@@ -13,7 +13,6 @@ namespace ServiceFinder
 
 	// HiddenNsd uses unlinkable identification tags instead of a plaintext service id.
 	constexpr size_t kTagsPerPeriod = 256;
-	constexpr int kBroadcastCount = 4;
+	constexpr int kBroadcastCount = 2;
 	constexpr float kExtraWaitTimeAfterLastBroadcastSec = 2.0f;
-	constexpr size_t kClientTagCount = 8;
 } // namespace ServiceFinder
