@@ -14,12 +14,13 @@
 #include "common_shared/debug/assert.h"
 #include "common_shared/network/utils.h"
 #include "common_shared/nsd/nsd_utils_internal.h"
+#include "common_shared/nsd/service_finder_config.h"
 #include "common_shared/serialization/number_serialization.h"
 
 namespace HiddenNsdServer
 {
-	// we store the amount of tags that is enough to cover all possible requets during one time period
-	constexpr size_t TagsPerPeriod = 256;
+	// generate this many tags ahead of the first unconsumed index in each period
+	constexpr size_t TagsPerPeriod = ServiceFinder::kTagsPerPeriod;
 
 	using TagMap = Cryptography::IdentificationTagMap;
 

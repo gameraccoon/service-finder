@@ -41,21 +41,25 @@ namespace Cryptography
 		for (int32_t periodIndexSigned = firstPeriod; periodIndexSigned <= lastPeriod; ++periodIndexSigned)
 		{
 			const size_t periodOffset = static_cast<size_t>(periodIndexSigned - firstPeriod);
-			// tags below this index were already consumed in previous sessions, so they must not be regenerated
-			const uint32_t firstUnconsumedTagIndex = consumedTagIndexesInPeriods[periodOffset];
+			// tags below this index were already consumed in previous sessions, so they must not be regenerated.
+			// generate a full window of tags ahead of it, since clients can keep increasing their indices
+			// beyond the nominal period size
+			const uint64_t firstUnconsumedTagIndex = consumedTagIndexesInPeriods[periodOffset];
+			const uint64_t lastTagIndexExclusive = firstUnconsumedTagIndex + mTagsPerPeriod;
 			const uint32_t periodIndex = static_cast<uint32_t>(periodIndexSigned);
 			Serialization::writeUint32(std::span(mixedInData).subspan(0, 4), periodIndex);
 
 			const Cryptography::HashResult& hash = clientHash;
-			const size_t firstBlockIndex = firstUnconsumedTagIndex / IDENTIFICATION_TAGS_PER_HASH;
-			for (size_t i = firstBlockIndex; i < mTagsPerPeriod / IDENTIFICATION_TAGS_PER_HASH; ++i)
+			const uint64_t firstBlockIndex = firstUnconsumedTagIndex / IDENTIFICATION_TAGS_PER_HASH;
+			const uint64_t lastBlockIndex = (lastTagIndexExclusive + IDENTIFICATION_TAGS_PER_HASH - 1) / IDENTIFICATION_TAGS_PER_HASH;
+			for (uint64_t i = firstBlockIndex; i < lastBlockIndex; ++i)
 			{
 				Serialization::writeUint32(std::span(mixedInData).subspan(4, 4), static_cast<uint32_t>(i));
 				HMAC_blake2b(hash, mixedInData, tempResult);
 				for (size_t j = 0; j < IDENTIFICATION_TAGS_PER_HASH; ++j)
 				{
-					const uint32_t tagIndexInPeriod = static_cast<uint32_t>(i * IDENTIFICATION_TAGS_PER_HASH + j);
-					if (tagIndexInPeriod < firstUnconsumedTagIndex)
+					const uint64_t tagIndexInPeriod = i * IDENTIFICATION_TAGS_PER_HASH + j;
+					if (tagIndexInPeriod < firstUnconsumedTagIndex || tagIndexInPeriod >= lastTagIndexExclusive)
 					{
 						continue;
 					}
@@ -66,7 +70,7 @@ namespace Cryptography
 						TagPayload{
 							.clientIndex = clientIdx,
 							.periodIndex = periodIndex,
-							.keyIndexInPeriod = tagIndexInPeriod,
+							.keyIndexInPeriod = static_cast<uint32_t>(tagIndexInPeriod),
 						}
 					);
 				}

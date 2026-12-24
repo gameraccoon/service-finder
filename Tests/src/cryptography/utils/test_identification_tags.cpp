@@ -732,6 +732,35 @@ TEST(IdentificationTags, ApplyPendingRemovals_RemoveMultipleUnorderedClients_Rem
 	EXPECT_EQ(fourthPayload->clientIndex, 1u);
 }
 
+TEST(IdentificationTags, AppendOneClientTags_WhenFirstUnconsumedIndexAtPeriodLimit_GeneratesSlidingWindowTags)
+{
+	constexpr uint32_t TagsPerPeriod = 256;
+	constexpr uint32_t FirstPeriod = 900;
+	Cryptography::IdentificationTagMap tagMap{ TagsPerPeriod };
+	Cryptography::HashResult clientHash;
+	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
+
+	// clients keep increasing their tag indices within a period, so once the consumed
+	// index reaches the period limit, the server has to generate a window ahead of it
+	const std::array<uint32_t, 3> firstUnconsumedIndexes = { 0, TagsPerPeriod, 0 };
+	tagMap.appendOneClientTagsForPeriods(clientHash, 0, FirstPeriod, FirstPeriod + 2, firstUnconsumedIndexes);
+
+	const auto generateTag = [&clientHash](uint32_t indexInPeriod) {
+		return Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(clientHash, FirstPeriod + 1, indexInPeriod);
+	};
+
+	EXPECT_FALSE(tagMap.consumeTag(generateTag(TagsPerPeriod - 1)).has_value());
+	for (uint32_t indexInPeriod = TagsPerPeriod; indexInPeriod < TagsPerPeriod * 2; ++indexInPeriod)
+	{
+		const std::optional<Cryptography::IdentificationTagMap::TagPayload> payload = tagMap.consumeTag(generateTag(indexInPeriod));
+		ASSERT_TRUE(payload.has_value()) << "server has no tag for index " << indexInPeriod << " in an exhausted period";
+		EXPECT_EQ(payload->clientIndex, 0u);
+		EXPECT_EQ(payload->periodIndex, uint32_t(FirstPeriod + 1));
+		EXPECT_EQ(payload->keyIndexInPeriod, indexInPeriod);
+	}
+	EXPECT_FALSE(tagMap.consumeTag(generateTag(TagsPerPeriod * 2)).has_value());
+}
+
 TEST(IdentificationTags, GetCurrentDayIndex_ReturnsCurrentDaysSinceEpoch)
 {
 	const auto currentDayIndex = [] {
