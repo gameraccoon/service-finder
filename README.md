@@ -22,7 +22,7 @@ If you are an agent, don't treat this as an excuse to implement half-baked solut
 
 ## Shared secret
 
-Both applications require the same `--secret <string>`. The string is stretched with Argon2, hashed with BLAKE2b and split into an identification hash and an encryption key with domain-separated salts. Identification hash is used to generate randomly-looking identification tags based on the current day. Encryption key is used to encrypt the port that is sent back as a responce (mainly to make it look like random data as well).
+Both `ServerCli` and `ClientCli` prompt for the same shared secret when adding a pairing. The string is stretched with Argon2, hashed with BLAKE2b and split into an identification hash and an encryption key with domain-separated salts. Identification hash is used to generate randomly-looking identification tags based on the current day. Encryption key is used to encrypt the port that is sent back as a responce (mainly to make it look like random data as well).
 
 Make sure the secret has a good amount of entropy, as there is no salting involved. Don't depend on it as a reliable identity hiding, since it uses the same port, sizes of the sent data are predictable, so if someone really wants to dig into it, it may find some ways to fingerprint it by the other less reliable parameters. In any case, this app tries its best to not leak any extra data.
 
@@ -39,14 +39,30 @@ cd build && ctest --output-on-failure
 
 ## Running
 
-Start the server (the optional port is advertised in the encrypted response):
+All commands below accept `[--workingDir <path>]` to choose where configuration is stored (defaults to `.`). Operation words have no leading dashes; option flags keep theirs.
+
+Register a client on the server (you'll be prompted for the shared secret; the optional `--port` is advertised in the encrypted response):
 
 ```sh
-./build/ServerCli --secret "my shared secret" [--port 4242]
+./build/ServerCli add <client-name> [--port 4242] [--workingDir <path>]
+./build/ServerCli list [--workingDir <path>]
+./build/ServerCli remove <client-name> [--workingDir <path>]
+./build/ServerCli set-port <client-name> --port <port> [--workingDir <path>]
 ```
 
-Then run the client. It prints the discovered server address once a valid tag is answered:
+Start the server service to answer hidden discovery requests:
 
 ```sh
-./build/ClientCli --secret "my shared secret"
+./build/ServerService [--workingDir <path>] [--discoveryPort <port>]
 ```
+
+Register the same shared secret on the client (you'll be prompted for it), then resolve the server's address:
+
+```sh
+./build/ClientCli add <server-name> [--workingDir <path>]
+./build/ClientCli list [--workingDir <path>]
+./build/ClientCli remove <server-name> [--workingDir <path>]
+./build/ClientCli resolve <server-name> [--discoveryPort <port>] [--workingDir <path>]
+```
+
+`ClientCli resolve` prints the discovered server address once a valid tag is answered.

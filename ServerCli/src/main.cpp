@@ -33,10 +33,10 @@ namespace
 	{
 		std::cerr
 			<< "Usage:\n"
-			<< "  ServerCli --add <client-name> [--port <port>] [--workingDir <path>]\n"
-			<< "  ServerCli --list [--workingDir <path>]\n"
-			<< "  ServerCli --remove <client-name> [--workingDir <path>]\n"
-			<< "  ServerCli --set-port <client-name> --port <port> [--workingDir <path>]\n";
+			<< "  ServerCli add <client-name> [--port <port>] [--workingDir <path>]\n"
+			<< "  ServerCli list [--workingDir <path>]\n"
+			<< "  ServerCli remove <client-name> [--workingDir <path>]\n"
+			<< "  ServerCli set-port <client-name> --port <port> [--workingDir <path>]\n";
 	}
 
 	int addClient(ServerConfigStorage& storage, const std::string& clientName, std::optional<uint16_t> advertisedPort)
@@ -107,7 +107,7 @@ namespace
 		);
 		if (it == clients.end())
 		{
-			std::cerr << std::format("Client name '{}' is not recognised. use --list\n", clientName);
+			std::cerr << std::format("Client name '{}' is not recognised. use list\n", clientName);
 			return 1;
 		}
 
@@ -133,7 +133,7 @@ namespace
 		);
 		if (it == clients.end())
 		{
-			std::cerr << std::format("Client name '{}' is not recognised. use --list\n", clientName);
+			std::cerr << std::format("Client name '{}' is not recognised. use list\n", clientName);
 			return 1;
 		}
 
@@ -158,7 +158,7 @@ int main(int argc, char** argv)
 	for (int i = 1; i < argc; ++i)
 	{
 		const std::string_view argument = argv[i];
-		if (argument == "--add" || argument == "--remove" || argument == "--set-port")
+		if (argument == "add" || argument == "remove" || argument == "set-port")
 		{
 			if (operation != Operation::None || ++i >= argc)
 			{
@@ -167,9 +167,9 @@ int main(int argc, char** argv)
 			}
 
 			name = argv[i];
-			operation = argument == "--add" ? Operation::Add : (argument == "--remove" ? Operation::Remove : Operation::SetPort);
+			operation = argument == "add" ? Operation::Add : (argument == "remove" ? Operation::Remove : Operation::SetPort);
 		}
-		else if (argument == "--list")
+		else if (argument == "list")
 		{
 			if (operation != Operation::None)
 			{

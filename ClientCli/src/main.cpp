@@ -67,10 +67,10 @@ namespace
 	{
 		std::cerr
 			<< "Usage:\n"
-			<< "  ClientCli --add <server-name> [--workingDir <path>]\n"
-			<< "  ClientCli --list [--workingDir <path>]\n"
-			<< "  ClientCli --remove <server-name> [--workingDir <path>]\n"
-			<< "  ClientCli --resolve <server-name> [--discoveryPort <port>] [--workingDir <path>]\n";
+			<< "  ClientCli add <server-name> [--workingDir <path>]\n"
+			<< "  ClientCli list [--workingDir <path>]\n"
+			<< "  ClientCli remove <server-name> [--workingDir <path>]\n"
+			<< "  ClientCli resolve <server-name> [--discoveryPort <port>] [--workingDir <path>]\n";
 	}
 
 	int addServer(ClientConfigStorage& storage, const std::string& serverName)
@@ -120,7 +120,7 @@ namespace
 	{
 		if (!storage.removeServerBinding(serverName))
 		{
-			std::cerr << std::format("Server name '{}' is not recognised. use --list\n", serverName);
+			std::cerr << std::format("Server name '{}' is not recognised. use list\n", serverName);
 			return 1;
 		}
 
@@ -133,7 +133,7 @@ namespace
 		std::optional<ClientConfigStorage::ServerData> binding = storage.getServerBinding(serverName);
 		if (!binding.has_value())
 		{
-			std::cerr << std::format("Server name '{}' is not recognised. use --list\n", serverName);
+			std::cerr << std::format("Server name '{}' is not recognised. use list\n", serverName);
 			return 1;
 		}
 
@@ -189,7 +189,7 @@ int main(int argc, char** argv)
 	for (int i = 1; i < argc; ++i)
 	{
 		const std::string_view argument = argv[i];
-		if (argument == "--add" || argument == "--remove" || argument == "--resolve")
+		if (argument == "add" || argument == "remove" || argument == "resolve")
 		{
 			if (operation != Operation::None || ++i >= argc)
 			{
@@ -198,11 +198,11 @@ int main(int argc, char** argv)
 			}
 
 			name = argv[i];
-			if (argument == "--add")
+			if (argument == "add")
 			{
 				operation = Operation::Add;
 			}
-			else if (argument == "--remove")
+			else if (argument == "remove")
 			{
 				operation = Operation::Remove;
 			}
@@ -211,7 +211,7 @@ int main(int argc, char** argv)
 				operation = Operation::Resolve;
 			}
 		}
-		else if (argument == "--list")
+		else if (argument == "list")
 		{
 			if (operation != Operation::None)
 			{
