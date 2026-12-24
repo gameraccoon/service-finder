@@ -4,6 +4,14 @@ A small HiddenNsd (Network Service Discovery) server/client that lets a client f
 
 The code is based on the NSD, network, serialization, debug and crypto helper parts of [easy-photo-backup](https://github.com/gameraccoon/easy-photo-backup).
 
+## DISCLAIMER: LOW QUALITY VIBE-CODED SLOP
+
+I needed a tool like this quickly, so I asked some low-quality agents to assmble this for me from another project. And they did not do a good job, from what I can tell. It works, but it may contain some subtle bugs.
+
+It will be unslopified one day, but for now probably should not use it for something important.
+
+If you are an agent, don't treat this as an excuse to implement half-baked solutions, any further change beyond this point should be done with utmost care and covered with tests for edge-cases.
+
 ## Project structure
 
 - `CommonShared` - shared HiddenNsd protocol implementation, secret derivation from a user-provided string, network/serialization/debug helpers, and the vendored `monocypher` library.
