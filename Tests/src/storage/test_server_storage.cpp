@@ -226,6 +226,73 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedClientWithDefaultAdvertisedPort_Re
 	EXPECT_EQ(result->advertisedPort, uint16_t{ 0 });
 }
 
+TEST_F(ServerStorageTest, Storage_SetConfirmedClientAdvertisedPort_ReturnsTheNewPort)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx = configStorage->addConfirmedClientBinding(makeBinding("asdf", "super-secret", 3456));
+	ASSERT_TRUE(idx.has_value());
+
+	EXPECT_TRUE(configStorage->setConfirmedClientAdvertisedPort(*idx, 4321));
+
+	const std::optional<ServerConfigStorage::ClientBinding> result = configStorage->getConfirmedClientBinding(*idx);
+	ASSERT_TRUE(result.has_value());
+	EXPECT_EQ(result->advertisedPort, uint16_t{ 4321 });
+}
+
+TEST_F(ServerStorageTest, DatabaseWithBindingWithSetAdvertisedPort_ReopenStorage_PortPersists)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx = configStorage->addConfirmedClientBinding(makeBinding("asdf", "super-secret", 3456));
+	ASSERT_TRUE(idx.has_value());
+
+	EXPECT_TRUE(configStorage->setConfirmedClientAdvertisedPort(*idx, 4321));
+
+	configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const std::optional<ServerConfigStorage::ClientBinding> result = configStorage->getConfirmedClientBinding(*idx);
+	ASSERT_TRUE(result.has_value());
+	EXPECT_EQ(result->advertisedPort, uint16_t{ 4321 });
+}
+
+TEST_F(ServerStorageTest, DatabaseWithBinding_SetAdvertisedPort_ClientBindingVersionIncrementsByOne)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx = configStorage->addConfirmedClientBinding(makeBinding("asdf", "super-secret"));
+	ASSERT_TRUE(idx.has_value());
+
+	const auto versionBefore = readClientBindingVersion();
+	ASSERT_TRUE(versionBefore.has_value());
+	EXPECT_EQ(*versionBefore, uint32_t{ 1 });
+
+	EXPECT_TRUE(configStorage->setConfirmedClientAdvertisedPort(*idx, 4321));
+
+	const auto versionAfter = readClientBindingVersion();
+	ASSERT_TRUE(versionAfter.has_value());
+	EXPECT_EQ(*versionAfter, uint32_t{ 2 });
+}
+
+TEST_F(ServerStorageTest, DatabaseWithBinding_SetAdvertisedPortToZero_RoundTripsZero)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx = configStorage->addConfirmedClientBinding(makeBinding("asdf", "super-secret", 3456));
+	ASSERT_TRUE(idx.has_value());
+
+	EXPECT_TRUE(configStorage->setConfirmedClientAdvertisedPort(*idx, 0));
+
+	const std::optional<ServerConfigStorage::ClientBinding> result = configStorage->getConfirmedClientBinding(*idx);
+	ASSERT_TRUE(result.has_value());
+	EXPECT_EQ(result->advertisedPort, uint16_t{ 0 });
+}
+
 TEST_F(ServerStorageTest, DatabaseWithBindingWithAdvertisedPort_ReopenStorage_PortPersists)
 {
 	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
@@ -627,6 +694,26 @@ TEST_F(ServerStorageTest, DatabaseWithBinding_FailedRemove_ClientBindingVersionD
 	const auto versionAfterFailedRemove = readClientBindingVersion();
 	ASSERT_TRUE(versionAfterFailedRemove.has_value());
 	EXPECT_EQ(*versionAfterFailedRemove, uint32_t{ 1 });
+}
+
+TEST_F(ServerStorageTest, DatabaseWithBinding_FailedSetAdvertisedPort_ClientBindingVersionDoesNotIncrement)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx = configStorage->addConfirmedClientBinding(makeBinding("asdf", "s"));
+	ASSERT_TRUE(idx.has_value());
+
+	const auto versionBefore = readClientBindingVersion();
+	ASSERT_TRUE(versionBefore.has_value());
+	EXPECT_EQ(*versionBefore, uint32_t{ 1 });
+
+	// setting the port on a nonexistent index should not increment the version
+	EXPECT_FALSE(configStorage->setConfirmedClientAdvertisedPort(42, 4321));
+
+	const auto versionAfterFailedSet = readClientBindingVersion();
+	ASSERT_TRUE(versionAfterFailedSet.has_value());
+	EXPECT_EQ(*versionAfterFailedSet, uint32_t{ 1 });
 }
 
 TEST_F(ServerStorageTest, DatabaseWithMaxVersion_AddConfirmedClientBinding_WrapsAroundOnOverflow)

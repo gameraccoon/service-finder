@@ -317,6 +317,62 @@ bool ServerConfigStorage::removeConfirmedClientBinding(const ConnectionIdx conne
 	return true;
 }
 
+bool ServerConfigStorage::setConfirmedClientAdvertisedPort(const ConnectionIdx connectionIdx, const uint16_t advertisedPort) noexcept
+{
+	Lmdb::Result<Lmdb::ReadWriteSingleDbWrapper> wrapper = Lmdb::openReadWriteSingleDbTransaction(mEnvironment, ServerStorageInternal::ConfirmedDatabaseName);
+	if (wrapper.isError()) [[unlikely]]
+	{
+		return false;
+	}
+
+	std::array<std::byte, sizeof(ConnectionIdx)> key;
+	Serialization::writeUint32(key, connectionIdx);
+	std::vector<std::byte> value;
+	Lmdb::ReturnCode returnCode = wrapper->database.getDynamic(key, value);
+	if (returnCode == Lmdb::ReturnCode::NotFound) [[unlikely]]
+	{
+		return false;
+	}
+	if (returnCode != Lmdb::ReturnCode::Success) [[unlikely]]
+	{
+		return false;
+	}
+
+	std::string clientName;
+	Cryptography::HashResult identificationHash;
+	Cryptography::CipherKey encryptionKey;
+	uint16_t storedAdvertisedPort = advertisedPort;
+	if (!ServerStorageInternal::deserializeConfirmedBinding(value, clientName, identificationHash, encryptionKey, storedAdvertisedPort)) [[unlikely]]
+	{
+		return false;
+	}
+
+	storedAdvertisedPort = advertisedPort;
+	if (!ServerStorageInternal::serializeConfirmedBinding(value, clientName, identificationHash, encryptionKey, storedAdvertisedPort)) [[unlikely]]
+	{
+		return false;
+	}
+
+	returnCode = wrapper->database.put(key, value);
+	if (returnCode != Lmdb::ReturnCode::Success) [[unlikely]]
+	{
+		return false;
+	}
+
+	if (!ServerStorageInternal::incrementClientBindingVersion(wrapper->transaction)) [[unlikely]]
+	{
+		return false;
+	}
+
+	returnCode = wrapper->commitTransactionNoCursors();
+	if (returnCode != Lmdb::ReturnCode::Success) [[unlikely]]
+	{
+		return false;
+	}
+
+	return true;
+}
+
 std::optional<ServerConfigStorage::ClientBinding> ServerConfigStorage::getConfirmedClientBinding(const ConnectionIdx connectionIdx) noexcept
 {
 	Lmdb::Result<Lmdb::ReadOnlySingleDbWrapper> wrapper = Lmdb::openReadOnlySingleDbTransaction(mEnvironment, ServerStorageInternal::ConfirmedDatabaseName);

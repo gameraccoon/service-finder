@@ -43,6 +43,7 @@ public:
 
 	std::optional<ConnectionIdx> addConfirmedClientBinding(ClientBinding&& binding) noexcept;
 	bool removeConfirmedClientBinding(ConnectionIdx connectionIdx) noexcept;
+	bool setConfirmedClientAdvertisedPort(ConnectionIdx connectionIdx, uint16_t advertisedPort) noexcept;
 	[[nodiscard]] std::optional<ClientBinding> getConfirmedClientBinding(ConnectionIdx connectionIdx) noexcept;
 	[[nodiscard]] std::vector<ConfirmedClientListItem> getAllConfirmedClients() noexcept;
 	[[nodiscard]] bool hasConfirmedClientBinding(ConnectionIdx connectionIdx) noexcept;

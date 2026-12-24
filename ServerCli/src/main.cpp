@@ -26,6 +26,7 @@ namespace
 		Add,
 		List,
 		Remove,
+		SetPort,
 	};
 
 	void printUsage()
@@ -34,7 +35,8 @@ namespace
 			<< "Usage:\n"
 			<< "  ServerCli --add <client-name> [--port <port>] [--workingDir <path>]\n"
 			<< "  ServerCli --list [--workingDir <path>]\n"
-			<< "  ServerCli --remove <client-name> [--workingDir <path>]\n";
+			<< "  ServerCli --remove <client-name> [--workingDir <path>]\n"
+			<< "  ServerCli --set-port <client-name> --port <port> [--workingDir <path>]\n";
 	}
 
 	int addClient(ServerConfigStorage& storage, const std::string& clientName, std::optional<uint16_t> advertisedPort)
@@ -118,6 +120,32 @@ namespace
 		std::cout << std::format("Removed client '{}'\n", clientName);
 		return 0;
 	}
+
+	int setPort(ServerConfigStorage& storage, const std::string& clientName, uint16_t advertisedPort)
+	{
+		const std::vector<ServerConfigStorage::ConfirmedClientListItem> clients = storage.getAllConfirmedClients();
+		const auto it = std::find_if(
+			clients.begin(),
+			clients.end(),
+			[&clientName](const ServerConfigStorage::ConfirmedClientListItem& client) {
+				return client.clientName == clientName;
+			}
+		);
+		if (it == clients.end())
+		{
+			std::cerr << std::format("Client name '{}' is not recognised. use --list\n", clientName);
+			return 1;
+		}
+
+		if (!storage.setConfirmedClientAdvertisedPort(it->connectionIdx, advertisedPort))
+		{
+			std::cerr << std::format("Failed to set the advertised port for client '{}'\n", clientName);
+			return 1;
+		}
+
+		std::cout << std::format("Set the advertised port of client '{}' to {}\n", clientName, advertisedPort);
+		return 0;
+	}
 } // namespace
 
 int main(int argc, char** argv)
@@ -130,7 +158,7 @@ int main(int argc, char** argv)
 	for (int i = 1; i < argc; ++i)
 	{
 		const std::string_view argument = argv[i];
-		if (argument == "--add" || argument == "--remove")
+		if (argument == "--add" || argument == "--remove" || argument == "--set-port")
 		{
 			if (operation != Operation::None || ++i >= argc)
 			{
@@ -139,7 +167,7 @@ int main(int argc, char** argv)
 			}
 
 			name = argv[i];
-			operation = argument == "--add" ? Operation::Add : Operation::Remove;
+			operation = argument == "--add" ? Operation::Add : (argument == "--remove" ? Operation::Remove : Operation::SetPort);
 		}
 		else if (argument == "--list")
 		{
@@ -152,7 +180,7 @@ int main(int argc, char** argv)
 		}
 		else if (argument == "--port")
 		{
-			if (operation != Operation::Add || advertisedPort.has_value() || ++i >= argc)
+			if ((operation != Operation::Add && operation != Operation::SetPort) || advertisedPort.has_value() || ++i >= argc)
 			{
 				printUsage();
 				return 1;
@@ -184,7 +212,13 @@ int main(int argc, char** argv)
 		}
 	}
 
-	if (operation == Operation::None || ((operation == Operation::Add || operation == Operation::Remove) && name.empty()))
+	if (operation == Operation::None || ((operation == Operation::Add || operation == Operation::Remove || operation == Operation::SetPort) && name.empty()))
+	{
+		printUsage();
+		return 1;
+	}
+
+	if (operation == Operation::SetPort && !advertisedPort.has_value())
 	{
 		printUsage();
 		return 1;
@@ -205,6 +239,8 @@ int main(int argc, char** argv)
 		return listClients(*storage);
 	case Operation::Remove:
 		return removeClient(*storage, name);
+	case Operation::SetPort:
+		return setPort(*storage, name, *advertisedPort);
 	case Operation::None:
 		break;
 	}
