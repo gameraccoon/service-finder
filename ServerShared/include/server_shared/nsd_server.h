@@ -3,11 +3,13 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 
 #include "common_shared/network/utils.h"
+#include "common_shared/nsd/service_finder_config.h"
 
 namespace ServiceFinder::Server
 {
@@ -17,6 +19,7 @@ namespace ServiceFinder::Server
 		const char* interfaceAddress = "0.0.0.0";
 		uint16_t discoveryPort = 5355;
 		std::string sharedSecret;
+		size_t tagsPerPeriod = ServiceFinder::kTagsPerPeriod;
 	};
 
 	// Opens the UDP socket and blocks while answering HiddenNsd discovery requests.

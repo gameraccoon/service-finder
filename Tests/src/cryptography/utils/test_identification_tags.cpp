@@ -768,6 +768,57 @@ TEST(IdentificationTags, AppendOneClientTags_WhenFirstUnconsumedIndexAtPeriodLim
 	EXPECT_FALSE(tagMap.consumeTag(generateTag(TagsPerPeriod * 2)).has_value());
 }
 
+TEST(IdentificationTags, IsValidTagsPerPeriod_ValidatesBoundsAndDivisibility)
+{
+	constexpr size_t kTagsPerHashBlock = Cryptography::IdentificationTagMap::kTagsPerHashBlock;
+	constexpr size_t kMaxTagsPerPeriod = Cryptography::IdentificationTagMap::kMaxTagsPerPeriod;
+
+	EXPECT_TRUE(Cryptography::IdentificationTagMap::isValidTagsPerPeriod(kTagsPerHashBlock));
+	EXPECT_TRUE(Cryptography::IdentificationTagMap::isValidTagsPerPeriod(kTagsPerHashBlock * 2));
+	EXPECT_TRUE(Cryptography::IdentificationTagMap::isValidTagsPerPeriod(1024));
+	EXPECT_TRUE(Cryptography::IdentificationTagMap::isValidTagsPerPeriod(kMaxTagsPerPeriod));
+
+	EXPECT_FALSE(Cryptography::IdentificationTagMap::isValidTagsPerPeriod(0));
+	EXPECT_FALSE(Cryptography::IdentificationTagMap::isValidTagsPerPeriod(1));
+	EXPECT_FALSE(Cryptography::IdentificationTagMap::isValidTagsPerPeriod(7));
+	EXPECT_FALSE(Cryptography::IdentificationTagMap::isValidTagsPerPeriod(1025));
+	EXPECT_FALSE(Cryptography::IdentificationTagMap::isValidTagsPerPeriod(kMaxTagsPerPeriod + kTagsPerHashBlock));
+	EXPECT_FALSE(Cryptography::IdentificationTagMap::isValidTagsPerPeriod(kMaxTagsPerPeriod + 1));
+}
+
+TEST(IdentificationTags, AppendOneClientTags_CustomWindow1024_GeneratesAndConsumesExpectedTags)
+{
+	constexpr size_t TagsPerPeriod = 1024;
+	constexpr uint32_t FirstPeriod = 900;
+	Cryptography::IdentificationTagMap tagMap{ TagsPerPeriod };
+	Cryptography::HashResult clientHash;
+	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
+
+	const std::array<uint32_t, 1> firstUnconsumedIndexes{ 0 };
+	tagMap.appendOneClientTagsForPeriods(clientHash, 0, FirstPeriod, FirstPeriod, firstUnconsumedIndexes);
+
+	const std::optional<Cryptography::IdentificationTagMap::TagPayload> firstPayload = tagMap.consumeTag(
+		Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(clientHash, FirstPeriod, 0)
+	);
+	ASSERT_TRUE(firstPayload.has_value());
+	EXPECT_EQ(firstPayload->clientIndex, 0u);
+	EXPECT_EQ(firstPayload->periodIndex, FirstPeriod);
+	EXPECT_EQ(firstPayload->keyIndexInPeriod, 0u);
+
+	const std::optional<Cryptography::IdentificationTagMap::TagPayload> lastPayload = tagMap.consumeTag(
+		Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(clientHash, FirstPeriod, static_cast<uint32_t>(TagsPerPeriod) - 1)
+	);
+	ASSERT_TRUE(lastPayload.has_value());
+	EXPECT_EQ(lastPayload->clientIndex, 0u);
+	EXPECT_EQ(lastPayload->periodIndex, FirstPeriod);
+	EXPECT_EQ(lastPayload->keyIndexInPeriod, TagsPerPeriod - 1);
+
+	const std::optional<Cryptography::IdentificationTagMap::TagPayload> beyondWindowPayload = tagMap.consumeTag(
+		Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(clientHash, FirstPeriod, static_cast<uint32_t>(TagsPerPeriod))
+	);
+	EXPECT_FALSE(beyondWindowPayload.has_value());
+}
+
 TEST(IdentificationTags, GetCurrentDayIndex_ReturnsCurrentDaysSinceEpoch)
 {
 	const auto currentDayIndex = [] {

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -16,6 +17,7 @@ namespace ServerService
 	{
 		std::filesystem::path workingDir = ".";
 		uint16_t discoveryPort = ServiceFinder::kDiscoveryPort;
+		size_t tagsPerPeriod = ServiceFinder::kTagsPerPeriod;
 	};
 
 	[[nodiscard]] std::optional<std::string> startService(const Config& config);

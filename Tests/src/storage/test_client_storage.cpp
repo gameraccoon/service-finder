@@ -185,7 +185,7 @@ TEST_F(ClientConfigStorageTest, Storage_ConsumeNextIdentificationKeyIndicesInPer
 	ASSERT_TRUE(storage->addServerBinding("server", makeServerData(std::byte{ 0xbb })));
 
 	// ClientCli reserves one tag per broadcast, with kBroadcastCount = 2,
-	// while HiddenNsdServer::TagsPerPeriod = 256; at least 100 resolves must fit
+	// while ServiceFinder::kTagsPerPeriod = 256 (default); at least 100 resolves must fit
 	// in a single period without running out of tags.
 	constexpr uint32_t ResolveTagCount = ServiceFinder::kBroadcastCount;
 	constexpr uint32_t TagsPerPeriod = static_cast<uint32_t>(ServiceFinder::kTagsPerPeriod);

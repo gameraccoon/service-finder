@@ -106,6 +106,84 @@ TEST_F(HiddenNsdTest, NsdServer_StartClient_FindTheServer)
 	EXPECT_EQ(numTagsConsumed.load(std::memory_order::relaxed), 5);
 }
 
+TEST_F(HiddenNsdTest, NsdServer_CustomTagsPerPeriod1024_ClientFindsServer)
+{
+	Network::RawSocket serverSocket = mocks.openListenServerSocket("10.101.1.2");
+	Cryptography::HashResult clientHash;
+	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
+	Cryptography::CipherKey encryptionKey;
+	fillWithTestRandomBytes(encryptionKey, getSessionRandomSeed() + 1);
+	constexpr uint16_t nsdPort = 1235;
+
+	auto initHashesAndTagsFn = [&clientHash, &encryptionKey](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, HiddenNsdServer::ClientPorts& clientPorts, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
+		clientHashes.push_back(clientHash.clone());
+		encryptionKeys.push_back(encryptionKey.clone());
+		clientPorts.push_back(3456);
+		clientIndices.push_back(0);
+		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
+	};
+
+	auto updateClientHashesFn = [](std::vector<Cryptography::HashResult>& /*clientHashes*/, std::vector<Cryptography::CipherKey>& /*encryptionKeys*/, HiddenNsdServer::ClientPorts& /*clientPorts*/, std::vector<uint32_t>& /*clientIndices*/, size_t& /*outNumAddedClients*/, std::vector<size_t>& /*inOutClientsToRemove*/) {
+	};
+
+	std::atomic<int> numTagsConsumed = 0;
+	const auto onNsdTagConsumedFn = [&numTagsConsumed](const Cryptography::IdentificationTagMap::TagPayload& /*tagPayload*/) {
+		numTagsConsumed.fetch_add(1, std::memory_order::relaxed);
+	};
+
+	auto serverThread = std::thread([serverSocket, &initHashesAndTagsFn, &updateClientHashesFn, &onNsdTagConsumedFn] {
+		constexpr std::string_view payload = "test data";
+		constexpr const char* networkInterface = "0.0.0.0";
+		HiddenNsdServer::listen(
+			serverSocket,
+			Network::AddressType::IpV4,
+			networkInterface,
+			nsdPort,
+			std::as_bytes(std::span(payload)),
+			initHashesAndTagsFn,
+			updateClientHashesFn,
+			onNsdTagConsumedFn,
+			1024
+		);
+	});
+
+	std::atomic_bool gotAnswer{ false };
+	auto answerFn = [&clientStopSignal = mocks.clientStopSignal, &gotAnswer](NsdUtils::DiscoveryResult&& result) {
+		clientStopSignal.store(true, std::memory_order::relaxed);
+		gotAnswer.store(true, std::memory_order::relaxed);
+
+		const std::string expectedPayloadStr = "test data";
+		const std::span<const std::byte> expectedPayload = std::as_bytes(std::span(expectedPayloadStr));
+
+		ASSERT_EQ(result.state, NsdUtils::DiscoveryState::Added);
+		EXPECT_EQ(result.address.addressType, Network::AddressType::IpV4);
+		EXPECT_EQ(result.address.toString(), "10.101.1.2:3456");
+		assertSpansEqual(std::vector<std::byte>(expectedPayload.begin(), expectedPayload.end()), result.extraData);
+	};
+
+	std::vector<HiddenNsdClient::NsdServerData> serverData;
+	serverData.emplace_back(clientHash.clone(), encryptionKey.clone(), 300);
+	constexpr float timeBetweenBroadcastsSec = 0.01f;
+	constexpr int numberOfBroadcasts = 5;
+	constexpr float extraWaitTimeAfterLastBroadcastSec = 0.01f;
+	HiddenNsdClient::processServiceDiscoveryThread(
+		Network::AddressType::IpV4,
+		nsdPort,
+		timeBetweenBroadcastsSec,
+		numberOfBroadcasts,
+		extraWaitTimeAfterLastBroadcastSec,
+		NsdUtils::getCurrentTagRotationPeriod(),
+		serverData,
+		answerFn
+	);
+	EXPECT_TRUE(gotAnswer.load(std::memory_order::relaxed));
+
+	mocks.closeServerSocket(serverSocket);
+	serverThread.join();
+
+	EXPECT_EQ(numTagsConsumed.load(std::memory_order::relaxed), 5);
+}
+
 TEST_F(HiddenNsdTest, NsdServer_AddAndRemovePairedClient_ClientIsNotRecognizedAnymore)
 {
 	Network::RawSocket serverSocket = mocks.openListenServerSocket("10.101.1.2");

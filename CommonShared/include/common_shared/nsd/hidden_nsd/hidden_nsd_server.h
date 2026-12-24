@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <span>
@@ -12,6 +13,7 @@
 #include "common_shared/cryptography/types/hash_types.h"
 #include "common_shared/cryptography/utils/identification_tags.h"
 #include "common_shared/network/utils.h"
+#include "common_shared/nsd/service_finder_config.h"
 
 namespace HiddenNsdServer
 {
@@ -48,6 +50,7 @@ namespace HiddenNsdServer
 		std::span<const std::byte> extraData,
 		const InitHashesAndTagsFn& initHashesAndTagsFn,
 		const UpdateHashesFn& updateHashesFn,
-		const OnTagConsumedFn& onTagConsumedFn
+		const OnTagConsumedFn& onTagConsumedFn,
+		size_t tagsPerPeriod = ServiceFinder::kTagsPerPeriod
 	) noexcept;
 } // namespace HiddenNsdServer

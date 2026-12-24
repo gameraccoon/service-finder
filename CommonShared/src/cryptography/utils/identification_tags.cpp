@@ -14,12 +14,12 @@
 namespace Cryptography
 {
 	constexpr size_t IDENTIFICATION_TAG_LEN_BYTES = 8;
-	constexpr size_t IDENTIFICATION_TAGS_PER_HASH = Cryptography::HASHLEN / IDENTIFICATION_TAG_LEN_BYTES;
+	constexpr size_t IDENTIFICATION_TAGS_PER_HASH = IdentificationTagMap::kTagsPerHashBlock;
 
 	IdentificationTagMap::IdentificationTagMap(size_t tagsPerPeriod) noexcept
 		: mTagsPerPeriod(tagsPerPeriod)
 	{
-		assertFatalRelease(tagsPerPeriod % IDENTIFICATION_TAGS_PER_HASH == 0, "tagsPerPeriod should be divisible by {}, value is ", IDENTIFICATION_TAGS_PER_HASH, tagsPerPeriod);
+		assertFatalRelease(isValidTagsPerPeriod(tagsPerPeriod), "tagsPerPeriod should be a positive multiple of {} and at most {}, value is {}", kTagsPerHashBlock, kMaxTagsPerPeriod, tagsPerPeriod);
 	}
 
 	void IdentificationTagMap::appendOneClientTagsForPeriods(const HashResult& clientHash, const uint32_t clientIdx, const int32_t firstPeriod, const int32_t lastPeriod, std::span<const uint32_t> consumedTagIndexesInPeriods) noexcept

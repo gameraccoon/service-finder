@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <unordered_map>
@@ -16,6 +17,14 @@ namespace Cryptography
 	class IdentificationTagMap
 	{
 	public:
+		static constexpr size_t kTagsPerHashBlock = HASHLEN / 8;
+		static constexpr size_t kMaxTagsPerPeriod = 65536;
+
+		[[nodiscard]] static constexpr bool isValidTagsPerPeriod(size_t tagsPerPeriod) noexcept
+		{
+			return tagsPerPeriod > 0 && tagsPerPeriod <= kMaxTagsPerPeriod && tagsPerPeriod % kTagsPerHashBlock == 0;
+		}
+
 		IdentificationTagMap(size_t tagsPerPeriod) noexcept;
 		// rule of 5
 		IdentificationTagMap(const IdentificationTagMap&) noexcept = delete;

@@ -53,7 +53,7 @@ Register a client on the server (you'll be prompted for the shared secret; the o
 Start the server service to answer hidden discovery requests:
 
 ```sh
-./build/ServerService [--workingDir <path>] [--discoveryPort <port>]
+./build/ServerService [--workingDir <path>] [--discoveryPort <port>] [--tagsPerPeriod <count>]
 ```
 
 Register the same shared secret on the client (you'll be prompted for it), then resolve the server's address:

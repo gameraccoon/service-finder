@@ -80,7 +80,8 @@ namespace ServiceFinder::Server
 			{},
 			initHashesAndTagsFn,
 			updateHashesFn,
-			onTagConsumedFn
+			onTagConsumedFn,
+			config.tagsPerPeriod
 		);
 
 		if (const auto* setupError = std::get_if<HiddenNsdServer::SetupError>(&result))

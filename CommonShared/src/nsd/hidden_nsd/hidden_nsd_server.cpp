@@ -19,9 +19,6 @@
 
 namespace HiddenNsdServer
 {
-	// generate this many tags ahead of the first unconsumed index in each period
-	constexpr size_t TagsPerPeriod = ServiceFinder::kTagsPerPeriod;
-
 	using TagMap = Cryptography::IdentificationTagMap;
 
 	struct ThrottledIp
@@ -122,9 +119,15 @@ namespace HiddenNsdServer
 		std::span<const std::byte> extraData,
 		const InitHashesAndTagsFn& initHashesAndTagsFn,
 		const UpdateHashesFn& updateHashesFn,
-		const OnTagConsumedFn& onTagConsumedFn
+		const OnTagConsumedFn& onTagConsumedFn,
+		const size_t tagsPerPeriod
 	) noexcept
 	{
+		if (!Cryptography::IdentificationTagMap::isValidTagsPerPeriod(tagsPerPeriod))
+		{
+			return SetupError{ std::format("Invalid tagsPerPeriod {}, expected a positive multiple of {} and at most {}.", tagsPerPeriod, Cryptography::IdentificationTagMap::kTagsPerHashBlock, Cryptography::IdentificationTagMap::kMaxTagsPerPeriod) };
+		}
+
 		if (auto error = NsdInternalUtils::bindNsdServerSocket(socket, interfaceAddressStr, addressType, port); error.has_value())
 		{
 			return SetupError{ *error };
@@ -156,7 +159,7 @@ namespace HiddenNsdServer
 		ClientEncryptionKeys encryptionKeys;
 		ClientPorts clientPorts;
 		std::vector<uint32_t> clientIds;
-		TagMap tagMap{ TagsPerPeriod };
+		TagMap tagMap{ tagsPerPeriod };
 		initHashesAndTagsFn(lastPeriodIndex, clientHashes, encryptionKeys, clientPorts, clientIds, tagMap);
 		// store these between iterations, and apply at the end of each period
 		std::vector<size_t> clientsToRemove;

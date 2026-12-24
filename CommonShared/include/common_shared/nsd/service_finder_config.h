@@ -12,6 +12,7 @@ namespace ServiceFinder
 	constexpr float kBroadcastIntervalSec = 1.0f;
 
 	// HiddenNsd uses unlinkable identification tags instead of a plaintext service id.
+	// Default tag window size per client per period.
 	constexpr size_t kTagsPerPeriod = 256;
 	constexpr int kBroadcastCount = 2;
 	constexpr float kExtraWaitTimeAfterLastBroadcastSec = 2.0f;
