@@ -3,8 +3,9 @@
 
 #include <gtest/gtest.h>
 
-#include "client_shared/client_connection_helpers.h"
 #include "common_shared/cryptography/utils/secret_derivation.h"
+
+#include "client_shared/client_connection_helpers.h"
 
 TEST(ClientConnectionHelpers, DeriveServerDataFromSharedSecret_StableAndSpecific)
 {
