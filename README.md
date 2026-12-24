@@ -2,7 +2,7 @@
 
 A small HiddenNsd (Network Service Discovery) server/client that lets a client find the IP address of a server on the local network, even when the server's IP changes. Discovery traffic uses rotating, unlinkable identification tags instead of a plaintext service name.
 
-The code is based on the NSD, network, serialization, debug and crypto helper parts of [easy-photo-backup](../easy-photo-backup).
+The code is based on the NSD, network, serialization, debug and crypto helper parts of [easy-photo-backup](https://github.com/gameraccoon/easy-photo-backup).
 
 ## Project structure
 
@@ -14,7 +14,9 @@ The code is based on the NSD, network, serialization, debug and crypto helper pa
 
 ## Shared secret
 
-Both applications require the same `--secret <string>`. The string is hashed with BLAKE2b and split into an identification hash and an encryption key with domain-separated salts. Password stretching with Argon2 is intentionally out of scope for now.
+Both applications require the same `--secret <string>`. The string is stretched with Argon2, hashed with BLAKE2b and split into an identification hash and an encryption key with domain-separated salts. Identification hash is used to generate randomly-looking identification tags based on the current day. Encryption key is used to encrypt the port that is sent back as a responce (mainly to make it look like random data as well).
+
+Make sure the secret has a good amount of entropy, as there is no salting involved. Don't depend on it as a reliable identity hiding, since it uses the same port, sizes of the sent data are predictable, so if someone really wants to dig into it, it may find some ways to fingerprint it by the other less reliable parameters. In any case, this app tries its best to not leak any extra data.
 
 ## Building
 
@@ -22,9 +24,6 @@ Both applications require the same `--secret <string>`. The string is hashed wit
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ```
-
-Tests are built and run automatically by default. To disable them, configure with
-`-DWITH_TESTS=OFF`. To run them manually afterwards:
 
 ```sh
 cd build && ctest --output-on-failure
