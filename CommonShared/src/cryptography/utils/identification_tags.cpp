@@ -208,14 +208,21 @@ namespace Cryptography
 			}
 		}
 
-		void applyPendingRemovals(std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIds, std::vector<uint16_t>& clientPorts, IdentificationTagMap& tagMap, std::vector<size_t>&& clientsToRemove) noexcept
+		void applyPendingRemovals(
+			std::vector<Cryptography::HashResult>& clientHashes,
+			std::vector<Cryptography::CipherKey>& clientEncryptionKeys,
+			std::vector<uint32_t>& clientIds,
+			std::vector<uint16_t>& clientPorts,
+			IdentificationTagMap& tagMap,
+			std::vector<size_t>&& clientsToRemove
+		) noexcept
 		{
 			if (clientsToRemove.empty())
 			{
 				return;
 			}
 
-			assertFatalRelease(clientHashes.size() == clientIds.size() && clientPorts.size() == clientIds.size(), "Logical error, these vectors should always have the same size");
+			assertFatalRelease(clientHashes.size() == clientEncryptionKeys.size() && clientHashes.size() == clientIds.size() && clientHashes.size() == clientPorts.size(), "Logical error, these vectors should always have the same size");
 
 			std::sort(clientsToRemove.begin(), clientsToRemove.end());
 			size_t writeIdx = 0;
@@ -236,6 +243,7 @@ namespace Cryptography
 				{
 					// shift to the left, overriding previous element
 					clientHashes[writeIdx] = std::move(clientHashes[readIdx]);
+					clientEncryptionKeys[writeIdx] = std::move(clientEncryptionKeys[readIdx]);
 					clientIds[writeIdx] = std::move(clientIds[readIdx]);
 					clientPorts[writeIdx] = std::move(clientPorts[readIdx]);
 				}
@@ -243,6 +251,7 @@ namespace Cryptography
 			}
 
 			clientHashes.resize(writeIdx);
+			clientEncryptionKeys.resize(writeIdx);
 			clientIds.resize(writeIdx);
 			clientPorts.resize(writeIdx);
 

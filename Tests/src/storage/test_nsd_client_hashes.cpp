@@ -3,14 +3,53 @@
 
 #include <array>
 #include <filesystem>
+#include <utility>
 
 #include <gtest/gtest.h>
 
 #include "common_shared/cryptography/utils/identification_tags.h"
 #include "common_shared/cryptography/utils/secret_derivation.h"
+#include "common_shared/debug/assert.h"
+#include "common_shared/nsd/hidden_nsd/hidden_nsd_server.h"
 
 #include "server_shared/nsd_client_hashes.h"
 #include "server_shared/server_storage.h"
+
+namespace
+{
+	bool gFatalAssertTriggered = false;
+
+	// updateNsdIdentificationHashes is noexcept, so a fatal assert cannot be caught with
+	// an exception; capture it with a handler instead of terminating the test process.
+	class ScopedFatalAssertCapture
+	{
+	public:
+		ScopedFatalAssertCapture() noexcept
+			: mPreviousHandler(Debug::Assert::gGlobalFatalAssertHandler)
+		{
+			gFatalAssertTriggered = false;
+			Debug::Assert::gGlobalFatalAssertHandler = [] {
+				gFatalAssertTriggered = true;
+			};
+		}
+
+		~ScopedFatalAssertCapture() noexcept
+		{
+			Debug::Assert::gGlobalFatalAssertHandler = mPreviousHandler;
+		}
+
+		ScopedFatalAssertCapture(const ScopedFatalAssertCapture&) = delete;
+		ScopedFatalAssertCapture& operator=(const ScopedFatalAssertCapture&) = delete;
+
+		[[nodiscard]] bool wasTriggered() const noexcept
+		{
+			return gFatalAssertTriggered;
+		}
+
+	private:
+		Debug::Assert::AssertHandlerFn mPreviousHandler;
+	};
+} // namespace
 
 class NsdClientHashesTest : public testing::Test
 {
@@ -36,6 +75,59 @@ protected:
 		binding.identificationHash = credentials.identificationHash.clone();
 		binding.encryptionKey = credentials.encryptionKey.clone();
 		return binding;
+	}
+
+	// Reproduces the server's updateClientAndPeriodData sequence when a client is removed
+	// and the period advances: storage scan, tag-map update, then pending-removal compaction.
+	void removeOneClientAndApplyPendingRemovals(
+		ServerConfigStorage& storage,
+		int32_t currentPeriod,
+		HiddenNsdServer::ClientHashes& clientHashes,
+		HiddenNsdServer::ClientEncryptionKeys& encryptionKeys,
+		HiddenNsdServer::ClientPorts& clientPorts,
+		HiddenNsdServer::ClientHashIds& clientIndices,
+		Cryptography::IdentificationTagMap& tagMap,
+		std::optional<uint32_t>& lastReadBindingVersion
+	)
+	{
+		const std::optional<ServerConfigStorage::ConnectionIdx> firstIdx = storage.addConfirmedClientBinding(makeBinding("c1", "s1"));
+		const std::optional<ServerConfigStorage::ConnectionIdx> secondIdx = storage.addConfirmedClientBinding(makeBinding("c2", "s2"));
+		ASSERT_TRUE(firstIdx.has_value());
+		ASSERT_TRUE(secondIdx.has_value());
+
+		const HiddenNsdServer::InitHashesAndTagsFn init = ServerShared::makeNsdClientHashesInit(storage);
+		init(currentPeriod, clientHashes, encryptionKeys, clientPorts, clientIndices, tagMap);
+		ASSERT_EQ(clientHashes.size(), size_t{ 2 });
+
+		ASSERT_TRUE(storage.removeConfirmedClientBinding(*firstIdx));
+
+		const HiddenNsdServer::UpdateHashesFn updater = ServerShared::makeNsdClientHashesUpdater(storage, lastReadBindingVersion);
+		std::vector<size_t> clientsToRemove;
+		size_t numAddedClients = 0;
+		updater(clientHashes, encryptionKeys, clientPorts, clientIndices, numAddedClients, clientsToRemove);
+		ASSERT_EQ(clientsToRemove.size(), size_t{ 1 });
+		ASSERT_EQ(clientsToRemove[0], size_t{ 0 });
+
+		Cryptography::IdentificationTagsUtils::processClientModificationRequests(clientHashes, tagMap, currentPeriod, currentPeriod + 1, numAddedClients, clientsToRemove);
+		Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, encryptionKeys, clientIndices, clientPorts, tagMap, std::move(clientsToRemove));
+	}
+
+	static void expectVectorsMatchStorage(
+		ServerConfigStorage& storage,
+		const HiddenNsdServer::ClientHashes& clientHashes,
+		const HiddenNsdServer::ClientEncryptionKeys& encryptionKeys,
+		const HiddenNsdServer::ClientHashIds& clientIndices
+	)
+	{
+		ASSERT_EQ(encryptionKeys.size(), clientHashes.size());
+		ASSERT_EQ(clientIndices.size(), clientHashes.size());
+		for (size_t i = 0; i < clientHashes.size(); ++i)
+		{
+			const std::optional<ServerConfigStorage::ClientBinding> binding = storage.getConfirmedClientBinding(clientIndices[i]);
+			ASSERT_TRUE(binding.has_value()) << "unknown connection idx " << clientIndices[i];
+			EXPECT_EQ(clientHashes[i], binding->identificationHash);
+			EXPECT_EQ(encryptionKeys[i], binding->encryptionKey) << "encryption key misaligned at index " << i;
+		}
 	}
 };
 
@@ -254,4 +346,78 @@ TEST_F(NsdClientHashesTest, TagConsumedFn_MarksConsumedTagForMappedClient)
 	ASSERT_TRUE(firstAfter.has_value());
 	EXPECT_EQ((*secondAfter)[1], uint32_t{ 8 });
 	EXPECT_EQ((*firstAfter)[1], uint32_t{ 0 });
+}
+
+TEST_F(NsdClientHashesTest, Updater_ClientRemovedAndPendingRemovalApplied_EncryptionKeysStayAligned)
+{
+	std::optional<ServerConfigStorage> storage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	constexpr int32_t CurrentPeriod = 700;
+	HiddenNsdServer::ClientHashes clientHashes;
+	HiddenNsdServer::ClientEncryptionKeys encryptionKeys;
+	HiddenNsdServer::ClientPorts clientPorts;
+	HiddenNsdServer::ClientHashIds clientIndices;
+	Cryptography::IdentificationTagMap tagMap{ 16 };
+	std::optional<uint32_t> lastReadBindingVersion;
+
+	ASSERT_NO_FATAL_FAILURE(removeOneClientAndApplyPendingRemovals(*storage, CurrentPeriod, clientHashes, encryptionKeys, clientPorts, clientIndices, tagMap, lastReadBindingVersion));
+
+	// all per-client vectors must be compacted together when pending removals are applied
+	expectVectorsMatchStorage(*storage, clientHashes, encryptionKeys, clientIndices);
+}
+
+TEST_F(NsdClientHashesTest, Updater_AfterPendingRemovalApplied_NextUpdateDoesNotHitFatalAssert)
+{
+	std::optional<ServerConfigStorage> storage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	constexpr int32_t CurrentPeriod = 700;
+	HiddenNsdServer::ClientHashes clientHashes;
+	HiddenNsdServer::ClientEncryptionKeys encryptionKeys;
+	HiddenNsdServer::ClientPorts clientPorts;
+	HiddenNsdServer::ClientHashIds clientIndices;
+	Cryptography::IdentificationTagMap tagMap{ 16 };
+	std::optional<uint32_t> lastReadBindingVersion;
+
+	ASSERT_NO_FATAL_FAILURE(removeOneClientAndApplyPendingRemovals(*storage, CurrentPeriod, clientHashes, encryptionKeys, clientPorts, clientIndices, tagMap, lastReadBindingVersion));
+
+	// the server runs updateHashesFn on the next UDP packet, where
+	// updateNsdIdentificationHashes asserts hashes.size() == encryptionKeys.size()
+	const HiddenNsdServer::UpdateHashesFn updater = ServerShared::makeNsdClientHashesUpdater(*storage, lastReadBindingVersion);
+	std::vector<size_t> clientsToRemove;
+	size_t numAddedClients = 0;
+	ScopedFatalAssertCapture capture;
+	updater(clientHashes, encryptionKeys, clientPorts, clientIndices, numAddedClients, clientsToRemove);
+	EXPECT_FALSE(capture.wasTriggered()) << "fatal assert kills the server on the packet after a period rollover with removals";
+}
+
+TEST_F(NsdClientHashesTest, Updater_ClientReAddedAfterRemoval_EncryptionKeysStayAligned)
+{
+	std::optional<ServerConfigStorage> storage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	constexpr int32_t CurrentPeriod = 700;
+	HiddenNsdServer::ClientHashes clientHashes;
+	HiddenNsdServer::ClientEncryptionKeys encryptionKeys;
+	HiddenNsdServer::ClientPorts clientPorts;
+	HiddenNsdServer::ClientHashIds clientIndices;
+	Cryptography::IdentificationTagMap tagMap{ 16 };
+	std::optional<uint32_t> lastReadBindingVersion;
+
+	ASSERT_NO_FATAL_FAILURE(removeOneClientAndApplyPendingRemovals(*storage, CurrentPeriod, clientHashes, encryptionKeys, clientPorts, clientIndices, tagMap, lastReadBindingVersion));
+
+	const std::optional<ServerConfigStorage::ConnectionIdx> reAddedIdx = storage->addConfirmedClientBinding(makeBinding("c3", "s3"));
+	ASSERT_TRUE(reAddedIdx.has_value());
+
+	const HiddenNsdServer::UpdateHashesFn updater = ServerShared::makeNsdClientHashesUpdater(*storage, lastReadBindingVersion);
+	std::vector<size_t> clientsToRemove;
+	size_t numAddedClients = 0;
+	ScopedFatalAssertCapture capture;
+	updater(clientHashes, encryptionKeys, clientPorts, clientIndices, numAddedClients, clientsToRemove);
+	EXPECT_FALSE(capture.wasTriggered());
+	ASSERT_EQ(numAddedClients, size_t{ 1 });
+
+	// a re-added client must be appended to all vectors at the same index
+	expectVectorsMatchStorage(*storage, clientHashes, encryptionKeys, clientIndices);
 }

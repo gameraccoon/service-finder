@@ -108,7 +108,7 @@ namespace HiddenNsdServer
 
 		if (currentPeriodIndex > lastPeriodIndex)
 		{
-			Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, clientPorts, tagMap, std::move(clientsToRemove));
+			Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, encryptionKeys, clientIds, clientPorts, tagMap, std::move(clientsToRemove));
 			tagMap.updateTagMap(clientHashes, lastPeriodIndex, currentPeriodIndex);
 			lastPeriodIndex = currentPeriodIndex;
 		}

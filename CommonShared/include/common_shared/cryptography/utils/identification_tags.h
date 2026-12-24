@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "common_shared/cryptography/types/cipher_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
 
 namespace Cryptography
@@ -67,6 +68,13 @@ namespace Cryptography
 
 		// helpers to manage tag lists in sync with hashes
 		void processClientModificationRequests(std::vector<Cryptography::HashResult>& clientHashes, IdentificationTagMap& tagMap, int32_t lastPeriodIndex, int32_t currentPeriodIndex, size_t numAddedClients, const std::vector<size_t>& clientsToRemove) noexcept;
-		void applyPendingRemovals(std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIds, std::vector<uint16_t>& clientPorts, IdentificationTagMap& tagMap, std::vector<size_t>&& clientsToRemove) noexcept;
+		void applyPendingRemovals(
+			std::vector<Cryptography::HashResult>& clientHashes,
+			std::vector<Cryptography::CipherKey>& clientEncryptionKeys,
+			std::vector<uint32_t>& clientIds,
+			std::vector<uint16_t>& clientPorts,
+			IdentificationTagMap& tagMap,
+			std::vector<size_t>&& clientsToRemove
+		) noexcept;
 	}
 } // namespace Cryptography

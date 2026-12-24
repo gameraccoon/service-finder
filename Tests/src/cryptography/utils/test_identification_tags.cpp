@@ -8,6 +8,7 @@
 #include "tests/random_helpers.h"
 #include <gtest/gtest.h>
 
+#include "common_shared/cryptography/types/cipher_types.h"
 #include "common_shared/cryptography/utils/identification_tags.h"
 
 TEST(IdentificationTags, EmptyTagMap_Populate_ContainsTagsForThreePeriods)
@@ -610,10 +611,12 @@ TEST(IdentificationTags, ApplyPendingRemovals_NoClientsToRemove_ChangesNothing)
 	std::vector<uint32_t> clientIds = { 42 };
 
 	std::vector<size_t> clientsToRemove;
+	std::vector<Cryptography::CipherKey> clientEncryptionKeys(clientHashes.size());
 	std::vector<uint16_t> clientPorts(1, 0);
-	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, clientPorts, tagMap, std::move(clientsToRemove));
+	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientEncryptionKeys, clientIds, clientPorts, tagMap, std::move(clientsToRemove));
 
 	ASSERT_EQ(clientHashes.size(), size_t{ 1 });
+	ASSERT_EQ(clientEncryptionKeys.size(), size_t{ 1 });
 	ASSERT_EQ(clientIds.size(), size_t{ 1 });
 	EXPECT_EQ(clientIds[0], 42u);
 	EXPECT_TRUE(clientsToRemove.empty());
@@ -651,10 +654,12 @@ TEST(IdentificationTags, ApplyPendingRemovals_RemoveMiddleClient_CompactsDataAnd
 	tagMap.removeClientTags(1);
 
 	std::vector<size_t> clientsToRemove = { 1 };
+	std::vector<Cryptography::CipherKey> clientEncryptionKeys(clientHashes.size());
 	std::vector<uint16_t> clientPorts(3, 0);
-	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, clientPorts, tagMap, std::move(clientsToRemove));
+	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientEncryptionKeys, clientIds, clientPorts, tagMap, std::move(clientsToRemove));
 
 	ASSERT_EQ(clientHashes.size(), size_t{ 2 });
+	ASSERT_EQ(clientEncryptionKeys.size(), size_t{ 2 });
 	ASSERT_EQ(clientIds.size(), size_t{ 2 });
 	EXPECT_EQ(clientIds[0], 10u);
 	EXPECT_EQ(clientIds[1], 30u);
@@ -710,10 +715,12 @@ TEST(IdentificationTags, ApplyPendingRemovals_RemoveMultipleUnorderedClients_Rem
 
 	// the list is intentionally not sorted, the function has to sort it itself
 	std::vector<size_t> clientsToRemove = { 2, 0 };
+	std::vector<Cryptography::CipherKey> clientEncryptionKeys(clientHashes.size());
 	std::vector<uint16_t> clientPorts(4, 0);
-	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, clientPorts, tagMap, std::move(clientsToRemove));
+	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientEncryptionKeys, clientIds, clientPorts, tagMap, std::move(clientsToRemove));
 
 	ASSERT_EQ(clientHashes.size(), size_t{ 2 });
+	ASSERT_EQ(clientEncryptionKeys.size(), size_t{ 2 });
 	ASSERT_EQ(clientIds.size(), size_t{ 2 });
 	EXPECT_EQ(clientIds[0], 1u);
 	EXPECT_EQ(clientIds[1], 3u);
