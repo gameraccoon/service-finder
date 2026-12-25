@@ -1,8 +1,8 @@
 # Service Finder
 
-A small HiddenNsd (Network Service Discovery) server/client that lets a client find the IP address of a server on the local network, even when the server's IP changes. Discovery traffic uses rotating, unlinkable identification tags instead of a plaintext service name.
+A small HiddenNsd (Network Service Discovery) server/client that lets a client find the IP address of a server on the local network, even when the server's IP changes. Discovery traffic uses rotating, unlinkable identification tags that are indistinguishable from random (instead of a plaintext service name, which some other similar protocols like Bonjour or Avahi use).
 
-The code is based on the NSD, network, serialization, debug and crypto helper parts of [easy-photo-backup](https://github.com/gameraccoon/easy-photo-backup).
+The code is based on the NSD, network, serialization, debug and crypto wrappers from [easy-photo-backup](https://github.com/gameraccoon/easy-photo-backup).
 
 ## DISCLAIMER: LOW QUALITY VIBE-CODED SLOP
 
@@ -24,7 +24,7 @@ If you are an agent, don't treat this as an excuse to implement half-baked solut
 
 Both `ServerCli` and `ClientCli` prompt for the same shared secret when adding a pairing. The string is stretched with Argon2, hashed with BLAKE2b and split into an identification hash and an encryption key with domain-separated salts. Identification hash is used to generate randomly-looking identification tags based on the current day. Encryption key is used to encrypt the port that is sent back as a responce (mainly to make it look like random data as well).
 
-Make sure the secret has a good amount of entropy, as there is no salting involved. Don't depend on it as a reliable identity hiding, since it uses the same port, sizes of the sent data are predictable, so if someone really wants to dig into it, it may find some ways to fingerprint it by the other less reliable parameters. In any case, this app tries its best to not leak any extra data.
+Make sure the secret has a good amount of entropy, as there is no salting involved. Don't depend on it as a reliable identity hiding, since it uses predictable broadcast port, and the sizes of the sent data are predictable as well, so if someone really wants to dig into it, they may find ways to fingerprint it by other less reliable parameters. In any case, this app tries its best to not leak any extra data.
 
 ## Building
 
@@ -39,9 +39,9 @@ cd build && ctest --output-on-failure
 
 ## Running
 
-All commands below accept `[--workingDir <path>]` to choose where configuration is stored (defaults to `.`). Operation words have no leading dashes; option flags keep theirs.
+All commands below accept `[--workingDir <path>]` to choose where configuration is stored (defaults to `.`).
 
-Register a client on the server (you'll be prompted for the shared secret; the optional `--port` is advertised in the encrypted response):
+Register a client on the server (you'll be prompted for the shared secret; the optional `--port` is the port that will be sent with the answer):
 
 ```sh
 ./build/ServerCli add <client-name> [--port 4242] [--workingDir <path>]
@@ -56,7 +56,7 @@ Start the server service to answer hidden discovery requests:
 ./build/ServerService [--workingDir <path>] [--discoveryPort <port>] [--tagsPerPeriod <count>]
 ```
 
-Register the same shared secret on the client (you'll be prompted for it), then resolve the server's address:
+Register the same shared secret on the client (you'll be prompted for it), then `resolve` the server's address:
 
 ```sh
 ./build/ClientCli add <server-name> [--workingDir <path>]
@@ -65,4 +65,4 @@ Register the same shared secret on the client (you'll be prompted for it), then 
 ./build/ClientCli resolve <server-name> [--discoveryPort <port>] [--workingDir <path>]
 ```
 
-`ClientCli resolve` prints the discovered server address once a valid tag is answered.
+`ClientCli resolve` prints the discovered server address with the advertised port.
