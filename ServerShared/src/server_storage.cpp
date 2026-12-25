@@ -21,7 +21,6 @@ namespace ServerStorageInternal
 {
 	static constexpr std::string_view ServerConfigStorageEnviromentName = "server_config_storage";
 	static constexpr std::zstring_view ConfirmedDatabaseName = "confirmed";
-	static constexpr std::zstring_view ConfigDatabaseName = "config";
 	static constexpr std::zstring_view IdentificationTagIndicesDatabaseName = "tagIndices";
 	static constexpr std::zstring_view ClientBindingVersionDatabaseName = "clientBindingVersion";
 	static constexpr std::array<std::byte, 1> ClientBindingVersionKey = { std::byte(0x00) };
