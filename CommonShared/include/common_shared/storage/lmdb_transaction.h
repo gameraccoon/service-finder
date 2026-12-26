@@ -32,6 +32,14 @@ namespace Lmdb
 
 		Transaction& operator=(Transaction&& other) noexcept
 		{
+			if (this == &other)
+			{
+				return *this;
+			}
+			if (mMdbTransaction)
+			{
+				abortTransactionUnchecked();
+			}
 			mMdbTransaction = other.mMdbTransaction;
 			other.mMdbTransaction = nullptr;
 			return *this;

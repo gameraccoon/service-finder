@@ -56,7 +56,7 @@ namespace Lmdb
 		ReadWriteEnvironment(const ReadWriteEnvironment&) = delete;
 		ReadWriteEnvironment& operator=(const ReadWriteEnvironment&) = delete;
 		ReadWriteEnvironment(ReadWriteEnvironment&&) noexcept = default;
-		ReadWriteEnvironment& operator=(ReadWriteEnvironment&&) noexcept = default;
+		ReadWriteEnvironment& operator=(ReadWriteEnvironment&&) noexcept;
 
 		[[nodiscard]] static Result<ReadWriteEnvironment> open(const std::filesystem::path& path, size_t maxNamedDatabases, const StorageUpdater& updater) noexcept;
 
@@ -65,5 +65,7 @@ namespace Lmdb
 
 	private:
 		ReadWriteEnvironment(MDB_env* mdbEnvironment) noexcept;
+
+		void prepareToClose() noexcept;
 	};
 } // namespace Lmdb

@@ -103,6 +103,11 @@ namespace Lmdb
 
 	Database& Database::operator=(Database&& other) noexcept
 	{
+		if (this == &other)
+		{
+			return *this;
+		}
+
 		mMdbTransaction = other.mMdbTransaction;
 		mDbHandler = other.mDbHandler;
 		other.mMdbTransaction = nullptr;

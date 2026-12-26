@@ -31,6 +31,16 @@ namespace Lmdb
 
 	Cursor& Cursor::operator=(Cursor&& other) noexcept
 	{
+		if (this == &other)
+		{
+			return *this;
+		}
+
+		if (mMdbCursor != nullptr)
+		{
+			mdb_cursor_close(mMdbCursor);
+		}
+
 		mMdbCursor = other.mMdbCursor;
 		other.mMdbCursor = nullptr;
 		return *this;

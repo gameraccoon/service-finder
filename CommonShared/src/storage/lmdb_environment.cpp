@@ -3,6 +3,8 @@
 
 #include "common_shared/storage/lmdb_environment.h"
 
+#include <utility>
+
 #include <liblmdb/lmdb.h>
 
 #include "common_shared/debug/assert.h"
@@ -31,6 +33,16 @@ namespace Lmdb
 
 	Environment& Environment::operator=(Environment&& other) noexcept
 	{
+		if (this == &other)
+		{
+			return *this;
+		}
+
+		if (mMdbEnvironment != nullptr)
+		{
+			mdb_env_close(mMdbEnvironment);
+		}
+
 		mMdbEnvironment = other.mMdbEnvironment;
 		other.mMdbEnvironment = nullptr;
 		return *this;
@@ -165,6 +177,23 @@ namespace Lmdb
 	}
 
 	ReadWriteEnvironment::~ReadWriteEnvironment() noexcept
+	{
+		prepareToClose();
+	}
+
+	ReadWriteEnvironment& ReadWriteEnvironment::operator=(ReadWriteEnvironment&& other) noexcept
+	{
+		if (this == &other)
+		{
+			return *this;
+		}
+
+		prepareToClose();
+		Environment::operator=(std::move(other));
+		return *this;
+	}
+
+	void ReadWriteEnvironment::prepareToClose() noexcept
 	{
 		if (mMdbEnvironment != nullptr)
 		{
